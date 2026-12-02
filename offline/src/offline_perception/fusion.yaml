@@ -1,0 +1,6 @@
+fusion_version: acquisition_time_projection_v1
+maximum_pair_delta_ns: 33000000
+occlusion_tolerance_m: 0.03
+preserve_input_geometry: true
+color_packing: 0xAARRGGBB
+invalid_color: zero_rgba_and_color_valid_0

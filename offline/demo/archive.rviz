@@ -1,0 +1,84 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+  - Class: rviz_common/Views
+    Name: Views
+Visualization Manager:
+  Class: ''
+  Global Options:
+    Fixed Frame: map
+    Background Color: 28; 32; 40
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Metre grid
+      Enabled: true
+      Cell Size: 1
+      Plane Cell Count: 20
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Map geometry - unknown RGB shown gray
+      Enabled: true
+      Topic: {Value: /offline_demo/map3d, Reliability Policy: Reliable, Durability Policy: Transient Local, Depth: 1}
+      Style: Points
+      Size (Pixels): 2
+      Color Transformer: FlatColor
+      Color: 180; 190; 205
+      Alpha: 0.25
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Processed LiDAR geometry
+      Enabled: false
+      Topic: {Value: /offline_demo/lidar_points, Reliability Policy: Reliable, Durability Policy: Transient Local, Depth: 1}
+      Style: Points
+      Size (Pixels): 3
+      Color Transformer: FlatColor
+      Color: 255; 145; 40
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Observed fused RGB
+      Enabled: false
+      Topic: {Value: /offline_demo/fused_points, Reliability Policy: Reliable, Durability Policy: Transient Local, Depth: 1}
+      Style: Points
+      Size (Pixels): 4
+      Color Transformer: RGB8
+    - Class: rviz_default_plugins/Map
+      Name: Occupancy - unknown retained
+      Enabled: false
+      Topic: {Value: /offline_demo/map2d, Reliability Policy: Reliable, Durability Policy: Transient Local, Depth: 1}
+      Alpha: 0.7
+      Draw Behind: true
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Trajectories - orange frontend cyan optimized magenta oracle - gaps retained
+      Enabled: true
+      Topic: {Value: /offline_demo/trajectory_segments, Reliability Policy: Reliable, Durability Policy: Transient Local, Depth: 1}
+    - Class: rviz_default_plugins/MarkerArray
+      Name: RTAB-Map graph and loop candidates
+      Enabled: true
+      Topic: {Value: /offline_demo/graph, Reliability Policy: Reliable, Durability Policy: Transient Local, Depth: 1}
+    - Class: rviz_default_plugins/Image
+      Name: Synthetic run and map revision
+      Enabled: true
+      Topic: {Value: /offline_demo/provenance, Reliability Policy: Reliable, Durability Policy: Transient Local, Depth: 1}
+    - Class: rviz_default_plugins/Image
+      Name: Actual paired RGB
+      Enabled: true
+      Topic: {Value: /offline_demo/rgb, Reliability Policy: Reliable, Durability Policy: Transient Local, Depth: 1}
+    - Class: rviz_default_plugins/Image
+      Name: Actual optical-z depth
+      Enabled: false
+      Topic: {Value: /offline_demo/depth, Reliability Policy: Reliable, Durability Policy: Transient Local, Depth: 1}
+    - Class: rviz_default_plugins/Image
+      Name: Portable depth preview - 0.25 to 8 m
+      Enabled: false
+      Topic: {Value: /offline_demo/depth_preview, Reliability Policy: Reliable, Durability Policy: Transient Local, Depth: 1}
+    - Class: rviz_default_plugins/Image
+      Name: Portable occupancy preview - blue-gray unknown
+      Enabled: false
+      Topic: {Value: /offline_demo/map2d_preview, Reliability Policy: Reliable, Durability Policy: Transient Local, Depth: 1}
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 22
+      Pitch: 0.7
+      Yaw: 0.8
+      Focal Point: {X: 1.5, Y: 0, Z: 0.8}
+Window Geometry:
+  Width: 1400
+  Height: 900

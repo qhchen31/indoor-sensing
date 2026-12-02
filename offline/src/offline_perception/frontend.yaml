@@ -1,0 +1,15 @@
+frontend_version: pcl-gicp-imu-v1
+registration_library: PCL_1.12.1_GeneralizedIterativeClosestPoint
+initialization_imu_samples: 200
+gravity_mps2: 9.80665
+registration_voxel_m: 0.12
+submap_voxel_m: 0.08
+submap_max_points: 250000
+output_voxel_m: 0.04
+max_correspondence_distance_m: 0.35
+registration_max_iterations: 40
+registration_fitness_failure_m2: 0.04
+velocity_correction_gain: 0.25
+maximum_imu_gap_ns: 15000000
+seed: 5910
+threads: 1

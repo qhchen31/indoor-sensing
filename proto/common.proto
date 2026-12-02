@@ -1,0 +1,32 @@
+syntax = "proto3";
+package common;
+
+// All times: mapped ROS acquisition/reference time, signed nanoseconds.
+// Scalar defaults do not establish validity. Consumers must validate semantics.
+message Header {
+  int64 stamp_ns = 1;
+  string frame_id = 2;
+  uint64 sequence_id = 3;    // Session-local per-topic sequence, starts at 1.
+  uint32 config_version = 4;
+  uint32 schema_major = 5;   // Must be 2 for the simplified-package baseline.
+}
+message Vector3 { double x = 1; double y = 2; double z = 3; }
+message Quaternion { double x = 1; double y = 2; double z = 3; double w = 4; }
+message Pose { Vector3 position = 1; Quaternion orientation = 2; }
+// Metadata only, not a standalone business topic. New/cross-map sessions use
+// a new map_id; revision changes only when a committed map changes.
+message MapIdentity {
+  string map_id = 1;       // Nonempty, <=128 UTF-8 bytes; UUID recommended.
+  uint64 revision = 2;     // Map snapshots >=1; status may use 0 before first map.
+}
+message Transform {
+  string parent_frame = 1;
+  string child_frame = 2;
+  Vector3 translation = 3;
+  Quaternion rotation = 4;  // Unit quaternion; no implicit identity fallback.
+}
+message TransformTree {
+  Header header = 1;
+  repeated Transform transforms = 2;
+  bool is_static = 3;       // Phase 1 business topic only carries static rig tree.
+}

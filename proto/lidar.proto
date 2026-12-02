@@ -1,0 +1,52 @@
+syntax = "proto3";
+package lidar;
+import "common.proto";
+
+// Values deliberately match sensor_msgs/PointField; wire fields remain protobuf.
+enum PointDatatype {
+  POINT_DATATYPE_UNSPECIFIED = 0;
+  INT8 = 1;
+  UINT8 = 2;
+  INT16 = 3;
+  UINT16 = 4;
+  INT32 = 5;
+  UINT32 = 6;
+  FLOAT32 = 7;
+  FLOAT64 = 8;
+}
+message PointField {
+  string name = 1;
+  uint32 offset = 2;
+  PointDatatype datatype = 3;
+  uint32 count = 4;
+}
+message PointCloud {
+  common.Header header = 1;
+  uint32 height = 2;
+  uint32 width = 3;
+  repeated PointField fields = 4;
+  bool is_bigendian = 5;
+  uint32 point_step = 6;
+  uint32 row_step = 7;
+  bytes data = 8;           // Exactly row_step * height; field offsets checked.
+  bool is_dense = 9;
+  string layout_id = 10;    // processed_lidar / fused_lidar / map_xyzrgb_v1.
+  int64 scan_start_ns = 11; // Not meaningful for accumulated map cloud.
+  int64 scan_end_ns = 12;   // Processed/fused cloud header is scan_end_ns.
+  bool deskewed = 13;
+  bool tracking_valid = 14;
+  // Additive extension: required on new map_xyzrgb_v1 publications only.
+  // Absent on legacy map payloads means identity_unknown, not revision zero.
+  common.MapIdentity map_identity = 15;
+}
+message FrameMetadata {
+  common.Header header = 1;
+  uint64 capture_id = 2;
+  int64 scan_start_ns = 3;
+  int64 scan_end_ns = 4;
+  uint32 source_id = 5;     // Must fit uint16 in compact point layout.
+  bool deskewed = 6;
+  bool tracking_valid = 7;
+  uint32 input_points = 8;
+  uint32 output_points = 9;
+}

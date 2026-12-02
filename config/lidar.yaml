@@ -1,0 +1,161 @@
+# Project contract; load via manifest, not a native ROS parameter file.
+processing:
+  lidar:
+    frame_hz: 10
+    frame_hz_semantics: native 10 Hz scan frames; distinct acquisition windows; actual
+      angular coverage reported
+    native_circumferential_hz_reference: 10
+    nominal_points_per_second: 856320
+    driver:
+      sdk: RoboSense-LiDAR/rslidar_sdk with locked rs_driver submodule and firmware
+      lidar_type: RSAIRY
+      point_type: XYZIRT
+      enable_imu_data_parse: true
+      imu_port: null
+      imu_output_hz: 200
+      use_lidar_clock: true
+      ts_first_point: false
+      enable_stamp_with_local: false
+      gap_filling_enabled: false
+      network: dedicated Ethernet; 100BASE-TX device; static IP and MSOP/DIFOP/IMU
+        ports checked at G1
+      readiness: contract only; translate to vendor CMake/YAML and verify actual PointCloud2
+        fields at G1
+    coverage_gate: G2 checks native gap and valid tracking; about one frame in ten
+      has a 32 degree gap; no duplication or synthetic filling for A02
+    deskew: true
+    reference_time: scan_end
+    output_frame: lidar_link at scan_end
+    point_time_origin: scan_start
+    timestamp_normalization: source adapter verifies absolute/relative semantics and
+      scale
+    preserve_uncolored_geometry: true
+    downsample_after_deskew: true
+    downsample_policy: select an original representative point per voxel; preserve
+      its time and source; do not average integer metadata
+    internal_lio_input: RoboSense XYZIRT PointCloud2 plus IMU; normalize timestamp/ring/units
+      for selected LIO; not formal replay inputs
+    motion_estimation:
+      candidate: Ericsii/FAST_LIO_ROS2 plus RSAIRY XYZIRT preprocessing adapter; Airy
+        Humble ARM64 runtime unverified
+      upstream_reference: ROS 2 FAST-LIO2 port; generic PointCloud2 compatibility
+        does not prove Airy timestamp/ring/IMU support
+      imu_source: Airy built-in IMU; use calibrated DIFOP/SDK LiDAR-IMU extrinsics
+      preprocessing_gate: verify 96-channel indexing, timestamp conversion and SI
+        units; avoid duplicate IMU conversion
+      selection_deadline_week: 4
+      output: continuous odom; no dependency on backend map correction
+      covariance: estimated or explicitly marked unknown; never fabricate precision
+      invalid_tracking_policy: halt valid map integration and report failure
+point_layouts:
+  processed_lidar:
+    endianness: little
+    height: 1
+    point_step: 24
+    row_step: width * point_step
+    fields:
+    - name: x
+      datatype: FLOAT32
+      offset: 0
+      count: 1
+      unit: m
+    - name: y
+      datatype: FLOAT32
+      offset: 4
+      count: 1
+      unit: m
+    - name: z
+      datatype: FLOAT32
+      offset: 8
+      count: 1
+      unit: m
+    - name: intensity
+      datatype: FLOAT32
+      offset: 12
+      count: 1
+      unit: robosense_vendor_reflectivity_1_to_255; stored as float32; not physical
+        reflectance
+    - name: time_offset_ns
+      datatype: UINT32
+      offset: 16
+      count: 1
+      unit: ns_from_scan_start
+    - name: source_id
+      datatype: UINT16
+      offset: 20
+      count: 1
+      unit: sensor_id
+    padding:
+    - offset: 22
+      bytes: 2
+      value: 0
+    source_id: 1
+    validity: finite xyz; is_dense=true only if no invalid points
+    line_ring_policy: retain internally; not required in this external layout
+    overflow_policy: reject offsets exceeding uint32; do not wrap
+topics:
+- id: lidar_points
+  name: /lidar/lidar/PointCloud/processed
+  type: indoor_sensing_msgs/msg/ProtoEnvelope
+  publisher: lidar
+  subscribers:
+  - fusion
+  - mapping
+  - recorder
+  - navigation_adapter_future
+  qos: sensor_stream
+  frame: lidar_link
+  rate_hz: 10
+  point_layout: processed_lidar
+  publisher_playback: player
+  send_node_name: lidar
+  proto_type: lidar.PointCloud
+  suffix: processed
+  logical_name: lidar-lidar.PointCloud-processed
+- id: lidar_meta
+  name: /lidar/lidar/FrameMetadata/processed
+  type: indoor_sensing_msgs/msg/ProtoEnvelope
+  publisher: lidar
+  subscribers:
+  - fusion
+  - mapping_adapter
+  - recorder
+  - navigation_adapter_future
+  qos: metadata_stream
+  frame: lidar_link
+  rate_hz: 10
+  publisher_playback: player
+  send_node_name: lidar
+  proto_type: lidar.FrameMetadata
+  suffix: processed
+  logical_name: lidar-lidar.FrameMetadata-processed
+- id: odom
+  name: /lidar/motion/Odometry/rig
+  type: indoor_sensing_msgs/msg/ProtoEnvelope
+  publisher: lidar
+  subscribers:
+  - fusion
+  - mapping
+  - odom_tf_broadcaster
+  - recorder
+  - navigation_adapter_future
+  qos: motion_stream
+  frame: odom
+  rate_hz: algorithm_dependent; verify interpolation coverage at G2
+  data_contract: header.frame_id=odom; child_frame_id=base_link; covariance_known
+    flags; tracking_valid gates integration
+  publisher_playback: player
+  send_node_name: lidar
+  proto_type: motion.Odometry
+  suffix: rig
+  logical_name: lidar-motion.Odometry-rig
+proto_contracts:
+  lidar:
+    file: proto/lidar.proto
+    messages:
+    - lidar.PointCloud
+    - lidar.FrameMetadata
+  motion:
+    file: proto/motion.proto
+    messages:
+    - motion.Odometry

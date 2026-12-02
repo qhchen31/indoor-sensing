@@ -1,0 +1,13 @@
+datasets:
+  - id: synthetic_dynamic_warehouse_v1
+    path: datasets/synthetic_dynamic_warehouse_v1
+    role: demonstration
+    expected_messages: 4322
+    expected_lidar_scans: 240
+    expected_rgbd_pairs: 720
+  - id: synthetic_6dof_async_v1
+    path: datasets/synthetic_6dof_async_v1
+    role: validation
+    expected_messages: 1802
+    expected_lidar_scans: 100
+    expected_rgbd_pairs: 300

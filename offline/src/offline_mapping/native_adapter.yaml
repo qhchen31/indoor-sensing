@@ -1,0 +1,8 @@
+offline_native_adapter:
+  ros__parameters:
+    acquisition_enabled: false  # Backend launcher enables the private RGBD association path.
+    persistence_enabled: false
+    persistence_voxel_m: 0.10
+    persistence_window_scans: 5
+    persistence_minimum_observations: 3
+    persistence_maximum_voxels: 500000

@@ -1,0 +1,71 @@
+# Project contract; load via manifest, not a native ROS parameter file.
+recording:
+  storage: mcap
+  boundary: post_perception_pre_fusion
+  required_dynamic_topic_ids:
+  - rgb
+  - depth
+  - rgb_info
+  - depth_info
+  - camera_meta
+  - lidar_points
+  - lidar_meta
+  - odom
+  required_snapshot_topic_ids:
+  - configuration
+  - static_tf
+  excluded_topic_ids:
+  - fused_points
+  - fusion_meta
+  - sparse_depth
+  - map_2d
+  - map_3d
+  - mapping_status
+  sidecars:
+  - environment.lock.yaml
+  - calibration.yaml
+  - time_model.yaml
+  - config/ (all module YAML and manifest)
+  - session_manifest.yaml
+  - publisher_counts.json
+  - validation_report.json
+  - proto/ (all imported source schemas)
+  - schema/indoor.desc (FileDescriptorSet with imports)
+  - msg/ProtoEnvelope.msg
+  - schema/build_manifest.json
+  compression: optional lossless MCAP chunk zstd after sustained-write validation
+  lossy_conversion: false
+  split_policy: size_or_duration; determine from NVMe write test at G6
+  schema_build_required: true
+  excluded_native_topics:
+  - /tf
+  - /tf_static
+  - /clock
+  - /adapter/**
+  snapshot_policy: record protobuf configuration and static TransformTree; do not record native /tf_static twice
+  decoder: MCAP ROS CDR -> ProtoEnvelope -> proto_type lookup -> Protobuf decode -> Header/window count
+playback:
+  enable_nodes:
+  - player
+  - odom_tf_broadcaster
+  - fusion
+  - mapping
+  - static_tf_adapter
+  disable_nodes:
+  - hardware_camera
+  - hardware_lidar
+  - visual_preprocess
+  - lidar_preprocess
+  - lio_frontend
+  - config
+  - calibration
+  publish_clock: true
+  preserve_header_stamps: true
+  recreate_dynamic_tf_from: odom
+  replay_old_map_to_odom: false
+  mapping_outputs: recompute maps and MappingStatus with new map_id; never replay old status
+  static_tf_source: recorded protobuf TransformTree -> single static_tf_adapter -> native /tf_static
+  reset_policy: restart fusion/mapping/TF adapters before replay from beginning
+  online_latency_gate_applies: false
+  preserve_topic_names: true
+  sender_prefix_policy: prefix remains original online sending module; player is the sole authorized replay exception

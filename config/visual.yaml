@@ -1,0 +1,118 @@
+# Project contract; load via manifest, not a native ROS parameter file.
+processing:
+  camera:
+    jetson_backend: native V4L with matching L4T modules preferred; RSUSB prototype fallback
+    backend_gate: verify firmware/librealsense/realsense-ros versions, USB3, timestamps and profiles at G1
+    optical_coexistence_gate: compare depth validity with Airy and D455 emitter on/off at G1
+    rgb:
+      width: 1280
+      height: 720
+      fps: 30
+      encoding: rgb8
+      is_bigendian: false
+      step_rule: actual bytes per row; minimum width * 3
+      payload_rule: data.size == step * height; honor row padding
+    depth_aligned:
+      width: 1280
+      height: 720
+      fps: 30
+      encoding: 32FC1
+      is_bigendian: false
+      step_rule: actual bytes per row; minimum width * 4
+      payload_rule: data.size == step * height; honor row padding
+      invalid: NaN
+      scale: 1.0
+    native_depth_profile: select supported ~720p@30 at G1; do not assume all advertised maxima coexist
+    keep_native_depth_in_formal_recording: false
+    camera_info_policy: publish two matching-stamp CameraInfo streams; use rectified P intrinsics
+topics:
+- id: rgb
+  name: /vision/visual/ImageFrame/rgb
+  type: indoor_sensing_msgs/msg/ProtoEnvelope
+  publisher: vision
+  subscribers:
+  - fusion
+  - mapping
+  - recorder
+  qos: sensor_stream
+  frame: camera_color_optical_frame
+  rate_hz: 30
+  data_contract: processing.camera.rgb
+  publisher_playback: player
+  send_node_name: vision
+  proto_type: visual.ImageFrame
+  suffix: rgb
+  logical_name: vision-visual.ImageFrame-rgb
+- id: depth
+  name: /vision/visual/ImageFrame/depth
+  type: indoor_sensing_msgs/msg/ProtoEnvelope
+  publisher: vision
+  subscribers:
+  - fusion
+  - mapping
+  - recorder
+  qos: sensor_stream
+  frame: camera_color_optical_frame
+  rate_hz: 30
+  data_contract: processing.camera.depth_aligned
+  publisher_playback: player
+  send_node_name: vision
+  proto_type: visual.ImageFrame
+  suffix: depth
+  logical_name: vision-visual.ImageFrame-depth
+- id: rgb_info
+  name: /vision/visual/CameraInfo/rgb
+  type: indoor_sensing_msgs/msg/ProtoEnvelope
+  publisher: vision
+  subscribers:
+  - fusion
+  - mapping
+  - recorder
+  qos: sensor_stream
+  frame: camera_color_optical_frame
+  rate_hz: 30
+  data_contract: header matches rgb; P describes output geometry; width=1280;height=720
+  publisher_playback: player
+  send_node_name: vision
+  proto_type: visual.CameraInfo
+  suffix: rgb
+  logical_name: vision-visual.CameraInfo-rgb
+- id: depth_info
+  name: /vision/visual/CameraInfo/depth
+  type: indoor_sensing_msgs/msg/ProtoEnvelope
+  publisher: vision
+  subscribers:
+  - fusion
+  - mapping
+  - recorder
+  qos: sensor_stream
+  frame: camera_color_optical_frame
+  rate_hz: 30
+  data_contract: header matches depth; intrinsics describe RGB-aligned optical geometry
+  publisher_playback: player
+  send_node_name: vision
+  proto_type: visual.CameraInfo
+  suffix: depth
+  logical_name: vision-visual.CameraInfo-depth
+- id: camera_meta
+  name: /vision/visual/FrameMetadata/rgbd
+  type: indoor_sensing_msgs/msg/ProtoEnvelope
+  publisher: vision
+  subscribers:
+  - fusion
+  - recorder
+  qos: metadata_stream
+  frame: camera_color_optical_frame
+  rate_hz: 30
+  publisher_playback: player
+  send_node_name: vision
+  proto_type: visual.FrameMetadata
+  suffix: rgbd
+  logical_name: vision-visual.FrameMetadata-rgbd
+proto_contracts:
+  visual:
+    file: proto/visual.proto
+    messages:
+    - visual.ImageFrame
+    - visual.CameraInfo
+    - visual.FrameMetadata

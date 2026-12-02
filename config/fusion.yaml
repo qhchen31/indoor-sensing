@@ -1,0 +1,93 @@
+# Project contract; load via manifest, not a native ROS parameter file.
+processing:
+  fusion:
+    trigger: each eligible processed lidar scan
+    attempt_denominator: all valid lidar scans in evaluation window, including unmatched scans
+    match_policy: nearest acquisition-time RGB-D pair, bounded wait
+    max_pair_delta_ms: 33.0
+    max_tf_wait_ms: 50.0
+    max_pending_scans: 3
+    max_image_buffer_frames: 6
+    forbid_stale_frame_reuse: true
+    pair_delta_definition: max(abs(rgb_stamp-cloud_stamp), abs(depth_stamp-cloud_stamp))
+    occlusion: nearest projected lidar depth test; threshold validated at G4
+    sparse_depth_invalid: NaN; no densification claimed
+    preserve_lidar_origin: true
+    header_sync_layer: decode Protobuf first; do not use ROS Header message_filters directly on ProtoEnvelope
+point_layouts:
+  fused_lidar:
+    endianness: little
+    height: 1
+    point_step: 32
+    row_step: width * point_step
+    inherit_fields_from: processed_lidar
+    fields:
+    - name: rgba
+      datatype: UINT32
+      offset: 24
+      count: 1
+      unit: packed_0xAARRGGBB
+    - name: color_valid
+      datatype: UINT8
+      offset: 28
+      count: 1
+      unit: 0_or_1
+    padding:
+    - offset: 29
+      bytes: 3
+      value: 0
+    uncolored_value: rgba=0; color_valid=0; preserve xyz
+topics:
+- id: fused_points
+  name: /fusion/lidar/PointCloud/colored
+  type: indoor_sensing_msgs/msg/ProtoEnvelope
+  publisher: fusion
+  subscribers:
+  - mapping_color_adapter
+  - debug_view_adapter_optional
+  qos: sensor_stream
+  frame: lidar_link
+  rate_hz: up_to_10
+  point_layout: fused_lidar
+  publisher_playback: fusion
+  send_node_name: fusion
+  proto_type: lidar.PointCloud
+  suffix: colored
+  logical_name: fusion-lidar.PointCloud-colored
+- id: fusion_meta
+  name: /fusion/fusion/FrameMetadata/result
+  type: indoor_sensing_msgs/msg/ProtoEnvelope
+  publisher: fusion
+  subscribers:
+  - mapping_adapter
+  - diagnostics
+  qos: metadata_stream
+  frame: lidar_link
+  rate_hz: one_per_lidar_attempt
+  publisher_playback: fusion
+  send_node_name: fusion
+  proto_type: fusion.FrameMetadata
+  suffix: result
+  logical_name: fusion-fusion.FrameMetadata-result
+- id: sparse_depth
+  name: /fusion/visual/ImageFrame/sparse_depth
+  type: indoor_sensing_msgs/msg/ProtoEnvelope
+  publisher: fusion
+  subscribers:
+  - debug_view_adapter_optional
+  - mapping_optional_adapter
+  qos: sensor_stream
+  frame: camera_color_optical_frame
+  rate_hz: up_to_10
+  data_contract: 32FC1 in meters, optical z, NaN invalid, header matches matched RGB; retain lidar ref in fusion
+    metadata
+  publisher_playback: fusion
+  send_node_name: fusion
+  proto_type: visual.ImageFrame
+  suffix: sparse_depth
+  logical_name: fusion-visual.ImageFrame-sparse_depth
+proto_contracts:
+  fusion:
+    file: proto/fusion.proto
+    messages:
+    - fusion.FrameMetadata

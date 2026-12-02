@@ -1,0 +1,131 @@
+# Project contract; load via manifest, not a native ROS parameter file.
+processing:
+  mapping:
+    backend: RTAB-Map ROS 2
+    external_odometry: true
+    internal_visual_odometry: false
+    internal_icp_odometry: false
+    consume_rgbd_standard_topics: true
+    consume_scan_cloud: true
+    fused_color_cloud: adapter/export input; validate backend support separately
+    map_to_odom_owner: rtabmap_backend
+    navigation_interface:
+      scope: interfaces reserved only; no Nav2 planner/controller implementation
+      upstream_direct_inputs: [lidar_points, lidar_meta, odom, configuration, static_tf]
+      mapping_outputs: [map_2d, map_3d, mapping_status]
+      global_correction: consume existing native /tf map->odom; no protobuf duplicate pose or transform
+      map_identity: required on new map snapshots; legacy absence is identity_unknown
+      map_id_lifetime: new map/session/load/playback run uses a new UUID; tracking loss alone does not change it
+      revision: committed map version; snapshots >=1; status may use 0 before first map; not heartbeat count
+      association: map_id and revision must match; mismatches wait for consistent data; never merge maps
+      consumer_reset: new map_id clears cached maps, state and dynamic TF before resuming
+      source_republish: forbidden; consumers subscribe to original lidar topics
+    status:
+      heartbeat_hz: 1
+      publish_on_change: true
+      timestamp: time status evaluated; last observation/correction times retained separately
+      freshness_timeout_ms: 3000  # Initial consumer policy; verify at G5, not a performance gate.
+      tf_validity: backend estimate only; consumer separately queries timed native TF and checks freshness
+      events: cumulative per-map counters; not a lossless event log
+      initial_state: INITIALIZING; localization_valid=false; map_to_odom_valid=false
+      unknown_state: UNSPECIFIED and invalid when backend cannot classify; no invented confidence
+      localization_valid: true only while TRACKING and map_to_odom_valid; initialization/loss/relocalization are invalid
+      correction_valid: map_to_odom_valid requires revision>=1 and correction_sequence>0; not proof of timed TF availability
+      observation_timestamps: nonnegative and no later than header.stamp_ns; heartbeat never refreshes last valid observation/correction
+      diagnostic_max_utf8_bytes: 512
+      map_id_max_utf8_bytes: 128
+      map_snapshots_on_heartbeat: false
+    clearing_origin: actual sensor origin from time-correct TF
+    unknown_is_free: false
+    map_exports:
+    - PCD_or_PLY
+    - PGM_and_YAML
+    input_adapter: decode protobuf, validate semantics, convert to native RTAB-Map inputs under /adapter/rtabmap
+topics:
+- id: map_2d
+  name: /mapping/mapping/OccupancyGrid/map2d
+  type: indoor_sensing_msgs/msg/ProtoEnvelope
+  publisher: mapping
+  subscribers:
+  - export
+  - debug_view_adapter_optional
+  - navigation_adapter_future
+  qos: map_output
+  frame: map
+  rate_hz: configured_after_G5
+  data_contract: 0..100 occupancy; -1 unknown; resolution_m and origin in proto; new publications include map_identity
+  publisher_playback: mapping
+  send_node_name: mapping
+  proto_type: mapping.OccupancyGrid
+  suffix: map2d
+  logical_name: mapping-mapping.OccupancyGrid-map2d
+- id: map_3d
+  name: /mapping/lidar/PointCloud/map3d
+  type: indoor_sensing_msgs/msg/ProtoEnvelope
+  publisher: mapping
+  subscribers:
+  - export
+  - debug_view_adapter_optional
+  - navigation_adapter_future
+  qos: map_output
+  frame: map
+  rate_hz: on_demand_or_throttled
+  data_contract: accumulated map cloud in map; map_identity required on new publications; scan times unused; export PCD/PLY through mapping adapter
+  publisher_playback: mapping
+  send_node_name: mapping
+  proto_type: lidar.PointCloud
+  suffix: map3d
+  logical_name: mapping-lidar.PointCloud-map3d
+  point_layout: map_xyzrgb_v1
+- id: mapping_status
+  name: /mapping/mapping/MappingStatus/status
+  type: indoor_sensing_msgs/msg/ProtoEnvelope
+  publisher: mapping
+  subscribers:
+  - navigation_adapter_future
+  - diagnostics
+  qos: map_output
+  frame: map
+  rate_hz: 1_Hz_heartbeat_and_state_changes
+  max_payload_bytes: 4096
+  publisher_playback: mapping
+  send_node_name: mapping
+  proto_type: mapping.MappingStatus
+  suffix: status
+  logical_name: mapping-mapping.MappingStatus-status
+  data_contract: processing.mapping.status
+proto_contracts:
+  mapping:
+    file: proto/mapping.proto
+    messages:
+    - mapping.OccupancyGrid
+    - mapping.MappingStatus
+point_layouts:
+  map_xyzrgb_v1:
+    endianness: little
+    height: 1
+    point_step: 16
+    row_step: width * point_step
+    fields:
+    - name: x
+      datatype: FLOAT32
+      offset: 0
+      count: 1
+      unit: m
+    - name: y
+      datatype: FLOAT32
+      offset: 4
+      count: 1
+      unit: m
+    - name: z
+      datatype: FLOAT32
+      offset: 8
+      count: 1
+      unit: m
+    - name: rgba
+      datatype: UINT32
+      offset: 12
+      count: 1
+      unit: packed_0xAARRGGBB
+    padding: []
+    color_validity: alpha=255 for valid RGB; alpha=0 for uncolored; do not discard geometry

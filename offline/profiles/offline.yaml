@@ -1,0 +1,16 @@
+mode: offline_synthetic
+contract:
+  version: 0.3.0
+  schema_major: 2
+  interface_package: indoor_sensing_msgs
+  source_manifest: config/manifest.yaml
+paths_relative_to: repository_root
+input_policy: immutable_datasets
+tracks:
+  reference:
+    truth_access: allowed_and_labeled
+  estimate:
+    truth_access: denied
+execution:
+  hardware_nodes: forbidden
+  runtime_performance_acceptance: none

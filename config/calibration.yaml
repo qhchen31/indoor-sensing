@@ -1,0 +1,17 @@
+# Project contract; read with yaml-cpp, not a ROS parameter file.
+calibration:
+  mode: offline_dedicated_dataset
+  camera_intrinsics: factory_reference_plus_OpenCV_validation
+  lidar_camera_extrinsics: direct_visual_lidar_calibration_candidate
+  rig_extrinsics: measured_and_validated
+  runtime_snapshot: calibration.yaml in session directory, distinct from this policy file
+  time_model_snapshot: time_model.yaml
+  required_metadata:
+  - device_serials
+  - stream_profiles
+  - frame_tree
+  - solver_version
+  - dataset_hash
+  - validation_report
+  - activation_time
+  invalid_config_policy: reject_processing_no_identity_fallback

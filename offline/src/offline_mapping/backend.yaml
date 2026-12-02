@@ -1,0 +1,55 @@
+/adapter/rtabmap/rtabmap:
+  ros__parameters:
+    use_sim_time: true
+    frame_id: base_link
+    map_frame_id: map
+    odom_frame_id: ''
+    # The formal exporter publishes each committed graph correction.
+    publish_tf: false
+    tf_tolerance: 0.0
+    latch: false
+    map_always_update: true
+    map_empty_ray_tracing: false
+    subscribe_depth: false
+    subscribe_rgb: false
+    subscribe_rgbd: true
+    subscribe_scan_cloud: true
+    subscribe_scan: false
+    subscribe_odom_info: false
+    approx_sync: false
+    approx_sync_max_interval: 0.033
+    topic_queue_size: 8
+    sync_queue_size: 8
+    qos_image: 1
+    qos_scan: 1
+    qos_odom: 1
+    qos_camera_info: 1
+    wait_for_transform: 1.0
+    Rtabmap/DetectionRate: '0.0'
+    # Exact nearest-neighbor matching avoids randomized ANN dictionary state.
+    # Serial dictionary/compression and the C++ launcher's fixed seed keep the
+    # same observations and profile reproducible; geometric gates are unchanged.
+    Kp/NNStrategy: '3'
+    Vis/CorNNType: '3'
+    Kp/Parallelized: 'false'
+    Mem/CompressionParallelized: 'false'
+    RGBD/LinearUpdate: '0.0'
+    RGBD/AngularUpdate: '0.0'
+    # A nearby sequential path can suppress an otherwise valid appearance
+    # revisit in RTAB-Map 0.23.13. Keep global retrieval + geometric validation;
+    # do not substitute recent spatial proximity constraints for that revisit.
+    RGBD/ProximityBySpace: 'false'
+    RGBD/ProximityByTime: 'false'
+    Mem/NotLinkedNodesKept: 'true'
+    Mem/RehearsalSimilarity: '1.0'
+    Grid/Sensor: '0'
+    Grid/3D: 'true'
+    Grid/CellSize: '0.05'
+    Grid/RangeMax: '40.0'
+    Grid/NormalsSegmentation: 'false'
+    Grid/MaxGroundHeight: '0.05'
+    Grid/MaxObstacleHeight: '0.0'
+    Grid/RayTracing: 'false'
+    Rtabmap/PublishStats: 'true'
+    Rtabmap/PublishLikelihood: 'true'
+    Rtabmap/PublishPdf: 'true'

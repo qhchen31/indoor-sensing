@@ -1,0 +1,16 @@
+syntax = "proto3";
+package motion;
+import "common.proto";
+
+message Odometry {
+  common.Header header = 1; // frame_id=odom.
+  string child_frame_id = 2;       // base_link, not just renamed algorithm frame.
+  common.Pose pose = 3;
+  common.Vector3 linear_velocity = 4;  // Expressed in child frame.
+  common.Vector3 angular_velocity = 5;
+  repeated double pose_covariance = 6 [packed = true];  // 36 if known.
+  repeated double twist_covariance = 7 [packed = true]; // 36 if known.
+  bool pose_covariance_known = 8;
+  bool twist_covariance_known = 9;
+  bool tracking_valid = 10;
+}

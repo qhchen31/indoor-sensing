@@ -1,0 +1,145 @@
+# Project contract; load via manifest, not a native ROS parameter file.
+schema_version: 0.3.0
+project: indoor_sensing
+baseline_date: '2026-10-08'
+status: approved_design_unverified_runtime
+ros_distribution: humble
+interface_package: indoor_sensing_msgs
+platform:
+  compute: Jetson AGX Orin
+  os: Ubuntu 22.04
+  jetpack: '6.2'
+  camera: RealSense D455
+  lidar: RoboSense Airy 96-channel
+  lidar_alternative: Unitree L2
+  lidar_procurement_status: selection confirmed; stock and Hong Kong delivery unconfirmed
+  lidar_deferred_alternative: Livox MID-360S; user reports at least one month dispatch wait
+  version_lock_file: environment.lock.yaml
+  imu_primary: robosense_airy_builtin
+  wheel_input_enabled: false
+  hardware_validation: no documented interface blocker; target ARM64 build and simultaneous runtime pending
+units:
+  length: m
+  angle: rad
+  velocity: m/s
+  angular_velocity: rad/s
+  acceleration: m/s^2
+  point_time_offset: ns
+  depth: m
+frames:
+  global: map
+  continuous: odom
+  rig: base_link
+  lidar: lidar_link
+  lidar_imu: lidar_imu_link
+  camera_optical: camera_color_optical_frame
+  camera_imu: camera_imu_link
+  body_axes:
+    x: forward
+    y: left
+    z: up
+  optical_axes:
+    x: right
+    y: down
+    z: forward
+  authorities:
+    odom_to_base: odom_tf_broadcaster
+    map_to_odom: rtabmap_backend
+    sensor_extrinsics: static_tf_adapter, consuming calibration TransformTree or recorded TransformTree
+  static_transforms_source: calibration snapshot; no identity fallback
+time:
+  online_clock: ROS system time; device acquisition time mapped to this domain
+  playback_clock: ROS time driven by rosbag2 /clock
+  use_sim_time_online: false
+  use_sim_time_playback: true
+  image_stamp: source acquisition timestamp; exact exposure semantics verified at G1/G3
+  cloud_stamp: scan_end / deskew reference time
+  point_timestamp: scan_start + time_offset_ns
+  depth_stamp: original depth acquisition time, unchanged by spatial alignment
+  arrival_time_matching: false
+  on_backward_jump: restart processing nodes and clear dynamic state before resume
+  fixed_offset_correction: only from validated time model; retain original mapped timestamps
+qos_profiles:
+  sensor_stream:
+    reliability: best_effort
+    durability: volatile
+    history: keep_last
+    depth: 3
+  metadata_stream:
+    reliability: reliable
+    durability: volatile
+    history: keep_last
+    depth: 20
+  motion_stream:
+    reliability: reliable
+    durability: volatile
+    history: keep_last
+    depth: 100
+  configuration:
+    reliability: reliable
+    durability: transient_local
+    history: keep_last
+    depth: 1
+  static_tf:
+    reliability: reliable
+    durability: transient_local
+    history: keep_last
+    depth: 1
+  dynamic_tf:
+    reliability: reliable
+    durability: volatile
+    history: keep_last
+    depth: 100
+  map_output:
+    reliability: reliable
+    durability: transient_local
+    history: keep_last
+    depth: 1
+topics:
+- id: configuration
+  name: /config/runtime/RuntimeConfiguration/active
+  type: indoor_sensing_msgs/msg/ProtoEnvelope
+  publisher: config
+  subscribers:
+  - vision
+  - lidar
+  - fusion
+  - mapping
+  - static_tf_adapter
+  - recorder
+  - navigation_adapter_future
+  qos: configuration
+  frame: base_link
+  rate_hz: startup_and_changes
+  publisher_playback: player
+  send_node_name: config
+  proto_type: runtime.RuntimeConfiguration
+  suffix: active
+  logical_name: config-runtime.RuntimeConfiguration-active
+- id: static_tf
+  name: /calibration/common/TransformTree/static
+  type: indoor_sensing_msgs/msg/ProtoEnvelope
+  publisher: calibration
+  subscribers:
+  - static_tf_adapter
+  - recorder
+  - navigation_adapter_future
+  qos: static_tf
+  frame: multiple_static_transforms
+  rate_hz: startup_and_changes
+  data_contract: single static TransformTree; adapter publishes native /tf_static; only recorded or live source
+    active
+  publisher_playback: player
+  send_node_name: calibration
+  proto_type: common.TransformTree
+  suffix: static
+  logical_name: calibration-common.TransformTree-static
+proto_contracts:
+  common:
+    file: proto/common.proto
+    messages:
+    - common.TransformTree
+  runtime:
+    file: proto/runtime.proto
+    messages:
+    - runtime.RuntimeConfiguration

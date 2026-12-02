@@ -1,0 +1,20 @@
+.venv-offline/
+__pycache__/
+*.py[cod]
+*.tmp
+*.tmp.*
+*.swp
+*~
+.DS_Store
+/build/
+/install/
+/log/
+/schema/
+/offline/build/
+/offline/install/
+/offline/log/
+/offline/runs/
+# Internal process, review, and report documentation remain local.
+/docs/
+# Large synthetic sensor recordings (>100 MiB inputs.mcap) remain local.
+/datasets/

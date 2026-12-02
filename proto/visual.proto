@@ -1,0 +1,42 @@
+syntax = "proto3";
+package visual;
+import "common.proto";
+
+message ImageFrame {
+  common.Header header = 1;
+  uint32 width = 2;
+  uint32 height = 3;
+  string encoding = 4;      // rgb8 or 32FC1; depth values are optical z in metres.
+  uint32 step = 5;          // Actual row bytes, includes row padding.
+  bool is_bigendian = 6;    // False in this baseline; especially for float depth.
+  bytes data = 7;           // Exactly step * height bytes, no lossy compression.
+}
+message RegionOfInterest {
+  uint32 x_offset = 1;
+  uint32 y_offset = 2;
+  uint32 width = 3;
+  uint32 height = 4;
+  bool do_rectify = 5;
+}
+message CameraInfo {
+  common.Header header = 1;  // Matches its image's acquisition stamp.
+  uint32 width = 2;
+  uint32 height = 3;
+  string distortion_model = 4;
+  repeated double d = 5 [packed = true];
+  repeated double k = 6 [packed = true];  // 9, row major.
+  repeated double r = 7 [packed = true];  // 9, row major.
+  repeated double p = 8 [packed = true];  // 12, row major, output geometry.
+  uint32 binning_x = 9;
+  uint32 binning_y = 10;
+  RegionOfInterest roi = 11;
+}
+message FrameMetadata {
+  common.Header header = 1; // RGB reference.
+  uint64 capture_id = 2;
+  int64 depth_stamp_ns = 3;         // Original depth acquisition time.
+  bool rgb_valid = 4;
+  bool depth_valid = 5;
+  float rgb_exposure_us = 6;        // NaN if exposure_known is false.
+  bool exposure_known = 7;
+}

@@ -1,0 +1,40 @@
+syntax = "proto3";
+package mapping;
+import "common.proto";
+
+message OccupancyGrid {
+  common.Header header = 1; // frame_id=map; snapshot/reference time.
+  int64 map_load_time_ns = 2;
+  float resolution_m = 3;
+  uint32 width = 4;
+  uint32 height = 5;
+  common.Pose origin = 6;
+  // Signed int8 in bytes: 0..100 occupied probability, 0xff means -1 unknown.
+  // Row major, index=y*width+x; exact width*height bytes; never unknown->free.
+  bytes cells = 7;
+  // New publishers fill this; old payloads without it remain decodable.
+  common.MapIdentity map_identity = 8;
+}
+
+// Small backend status, not a pose/transform or an event log. Existing native
+// TF provides map->odom; motion.Odometry provides continuous odom->base_link.
+message MappingStatus {
+  enum LocalizationState {
+    LOCALIZATION_STATE_UNSPECIFIED = 0; // Backend has no reliable classification.
+    INITIALIZING = 1;
+    TRACKING = 2;
+    LOST = 3;
+    RELOCALIZING = 4;
+  }
+  common.Header header = 1; // frame_id=map; time status was evaluated.
+  common.MapIdentity map_identity = 2;
+  LocalizationState localization_state = 3;
+  bool localization_valid = 4; // Unknown/initializing/lost is never valid.
+  bool map_to_odom_valid = 5;  // Backend validity, NOT proof of TF delivery.
+  int64 map_to_odom_reference_stamp_ns = 6; // Last accepted correction reference.
+  int64 last_observation_stamp_ns = 7; // Not refreshed by a status heartbeat.
+  uint64 correction_sequence = 8; // Actual corrections, not heartbeat count.
+  uint64 loop_closure_sequence = 9; // Session/map cumulative accepted events.
+  uint64 relocalization_sequence = 10; // Counters reset with a new map_id.
+  string diagnostic = 11; // <=512 UTF-8 bytes; no fabricated confidence value.
+}

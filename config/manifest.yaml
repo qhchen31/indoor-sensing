@@ -1,0 +1,21 @@
+# Project contract; load via manifest, not a native ROS parameter file.
+schema_version: 0.3.0
+project: indoor_sensing
+role: load_manifest_only
+path_base: manifest_directory
+merge_policy:
+  mappings: recursive_merge_disjoint_leaves
+  lists: append
+  scalar_conflicts: error
+  topic_ids: globally_unique
+  topic_names: globally_unique
+  schema_paths_base: project_root
+files:
+- common.yaml
+- transport.yaml
+- visual.yaml
+- lidar.yaml
+- fusion.yaml
+- mapping.yaml
+- recording.yaml
+- calibration.yaml

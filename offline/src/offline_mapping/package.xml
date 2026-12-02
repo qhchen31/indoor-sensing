@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>offline_mapping</name><version>0.1.0</version>
+  <description>C++ export and evidence from the real RTAB-Map ROS2 backend.</description>
+  <maintainer email="dev@example.invalid">IndoorSensing development lead</maintainer><license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend><depend>indoor_sensing_msgs</depend><depend>rtabmap_msgs</depend>
+  <depend>sensor_msgs</depend><depend>nav_msgs</depend><depend>tf2_msgs</depend><depend>nlohmann_json</depend>
+  <depend>ament_index_cpp</depend><depend>class_loader</depend><depend>rclcpp_components</depend><depend>libopencv-dev</depend>
+  <depend>eigen</depend><depend>std_msgs</depend>
+  <exec_depend>rtabmap_slam</exec_depend><export><build_type>ament_cmake</build_type></export>
+</package>

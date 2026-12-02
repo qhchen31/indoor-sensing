@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>offline_perception</name><version>0.1.0</version>
+  <description>Observation-only LiDAR IMU propagation and mature PCL registration adapter.</description>
+  <maintainer email="dev@example.invalid">IndoorSensing development lead</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>libpcl-all-dev</depend><exec_depend>offline_inputs</exec_depend>
+  <depend>yaml-cpp</depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

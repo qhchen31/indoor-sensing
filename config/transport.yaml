@@ -1,0 +1,75 @@
+# Project contract; load via manifest, not a native ROS parameter file.
+serialization:
+  middleware: ros2_dds
+  business_wire_format: protobuf_binary
+  ros_wire_format: ros_typesupport_cdr
+  yaml_role: contract_and_configuration
+  generate_code_from_yaml: false
+  generate_code_from_proto: true
+  proto_syntax: proto3
+  schema_major: 2
+  reject_unknown_required_schema_version: true
+  max_payload_bytes: 67108864
+  pipeline: protobuf object -> SerializeToArray -> ProtoEnvelope -> ROS CDR/DDS; receive in reverse order
+ros_envelope:
+  type: indoor_sensing_msgs/msg/ProtoEnvelope
+  draft: msg/ProtoEnvelope.msg
+  fields:
+    proto_type: string
+    payload: uint8[]
+  header_location: protobuf header only; no duplicate ROS header in envelope
+  type_check: configured proto_type == envelope.proto_type == decoded descriptor full_name
+  payload_framing: one protobuf message per envelope; no custom prefix
+  validation: parse success is necessary but not sufficient; validate schema/config/time/shape/layout/validity
+naming:
+  logical_pattern: <send_node_name>-<proto_package_name>.<msg_type>-<user_add_suffix>
+  ros_pattern: /<send_node_name>/<proto_package_segments>/<msg_type>/<user_add_suffix>
+  sender_pattern: '[a-z][a-z0-9]*(?:_[a-z0-9]+)*'
+  package_segment_pattern: '[a-z][a-z0-9]*(?:_[a-z0-9]+)*'
+  message_pattern: '[A-Z][A-Za-z0-9]*'
+  suffix_pattern: '[a-z][a-z0-9]*(?:_[a-z0-9]+)*'
+  online_sender: actual sending module name; producer node and configured module name must agree
+  playback_sender: player preserves original online topic name; must not use player prefix
+  suffix_policy: nonempty stable purpose/instance label; no timestamp/PID/random suffix
+  native_exceptions:
+  - /tf
+  - /tf_static
+  - /clock
+  - /adapter/**
+native_topics:
+- name: /tf
+  type: tf2_msgs/msg/TFMessage
+  publishers:
+  - 'odom_tf_broadcaster: odom->base_link'
+  - 'rtabmap_backend: map->odom'
+  record: false
+- name: /tf_static
+  type: tf2_msgs/msg/TFMessage
+  publishers:
+  - static_tf_adapter
+  record: false
+- name: /clock
+  type: rosgraph_msgs/msg/Clock
+  publishers:
+  - player in playback only
+  record: false
+adapter_topics:
+  namespace: /adapter
+  role: native third-party integration, not public business API
+  record: false
+  rtabmap_inputs:
+  - /adapter/rtabmap/rgb
+  - /adapter/rtabmap/depth
+  - /adapter/rtabmap/rgb_info
+  - /adapter/rtabmap/depth_info
+  - /adapter/rtabmap/scan_cloud
+  - /adapter/rtabmap/odom
+  visualization: optional debug_view_adapter -> native image/cloud/grid under /adapter/viz -> external RViz; no business module
+  visualization_enabled_by_default: false
+  visualization_public_topics: false
+  navigation: future consumer reuses native TF and original lidar cloud/metadata/odom; no mapping relay
+proto_build:
+  sources_glob: proto/*.proto
+  descriptor_set: schema/indoor.desc
+  include_imports: true
+  cpp_runtime: lock protoc and libprotobuf as a matched toolchain on target; no lite-only runtime required

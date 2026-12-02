@@ -1,0 +1,18 @@
+syntax = "proto3";
+package fusion;
+import "common.proto";
+
+message FrameMetadata {
+  common.Header header = 1; // Same lidar reference as fused cloud.
+  uint64 lidar_capture_id = 2;
+  uint64 camera_capture_id = 3;     // Zero only if camera absent.
+  int64 rgb_stamp_ns = 4;
+  int64 depth_stamp_ns = 5;
+  bool paired = 6;
+  bool tf_valid = 7;
+  float pair_delta_ms = 8;         // NaN if unavailable.
+  float latency_ms = 9;            // Online e2e only, NaN if unavailable.
+  uint32 colored_points = 10;
+  uint32 total_points = 11;
+  string failure_reason = 12;      // Empty on success; at most 512 UTF-8 bytes.
+}

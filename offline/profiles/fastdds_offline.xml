@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Local offline transport only. Reliability and complete-message gates stay unchanged.
+     Fast DDS 2.6.x: shared_memory/shared_memory.html and xml_configuration/datawriter.html.
+     SHM segment must exceed an image and the bounded publication batch. -->
+<dds>
+  <profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+    <transport_descriptors>
+      <transport_descriptor>
+        <transport_id>indoor_offline_udp</transport_id>
+        <type>UDPv4</type>
+        <interfaceWhiteList><address>127.0.0.1</address></interfaceWhiteList>
+      </transport_descriptor>
+      <transport_descriptor>
+        <transport_id>indoor_offline_shm</transport_id>
+        <type>SHM</type>
+        <maxMessageSize>8388608</maxMessageSize>
+        <segment_size>67108864</segment_size>
+        <port_queue_capacity>128</port_queue_capacity>
+      </transport_descriptor>
+    </transport_descriptors>
+    <participant profile_name="indoor_offline_participant" is_default_profile="true">
+      <rtps>
+        <builtin>
+          <readerHistoryMemoryPolicy>PREALLOCATED_WITH_REALLOC</readerHistoryMemoryPolicy>
+          <writerHistoryMemoryPolicy>PREALLOCATED_WITH_REALLOC</writerHistoryMemoryPolicy>
+        </builtin>
+        <userTransports>
+          <transport_id>indoor_offline_udp</transport_id>
+          <transport_id>indoor_offline_shm</transport_id>
+        </userTransports>
+        <useBuiltinTransports>false</useBuiltinTransports>
+      </rtps>
+    </participant>
+    <publisher profile_name="indoor_offline_writer" is_default_profile="true">
+      <qos><publishMode><kind>SYNCHRONOUS</kind></publishMode></qos>
+      <times>
+        <initialHeartbeatDelay><sec>0</sec><nanosec>10000000</nanosec></initialHeartbeatDelay>
+        <heartbeatPeriod><sec>0</sec><nanosec>100000000</nanosec></heartbeatPeriod>
+        <nackResponseDelay><sec>0</sec><nanosec>1000000</nanosec></nackResponseDelay>
+      </times>
+      <historyMemoryPolicy>PREALLOCATED_WITH_REALLOC</historyMemoryPolicy>
+    </publisher>
+    <subscriber profile_name="indoor_offline_reader" is_default_profile="true">
+      <historyMemoryPolicy>PREALLOCATED_WITH_REALLOC</historyMemoryPolicy>
+    </subscriber>
+  </profiles>
+</dds>
