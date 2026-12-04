@@ -10,9 +10,12 @@ struct TimedPose {
     Eigen::Isometry3d odom_from_base;
     bool valid;
 };
+/// @brief Time-ordered SE(3) trajectory supporting linear translation / SLERP rotation interpolation.
 class Trajectory {
 public:
+    /// @brief Constructs a validated, strictly increasing trajectory from timed poses.
     explicit Trajectory(std::vector<TimedPose> poses);
+    /// @brief Evaluates the SE(3) pose odom_from_base at @p stamp (ns) without extrapolating or crossing invalid states.
     Eigen::Isometry3d at(int64_t stamp) const;
 
 private:
@@ -41,6 +44,9 @@ struct FusionResult {
     uint32_t colored_points = 0;
     std::string failure_reason;
 };
+/// @brief Projects a deskewed scan-end LiDAR cloud into RGB and depth camera exposure frames.
+/// @details Preserves exact input XYZ geometry for all points; unoccluded in-view points
+/// passing the optical-z depth consistency check receive 0xAARRGGBB color (color_valid = true).
 FusionResult fuse(const std::vector<FusedPoint>& input, int64_t scan_end,
                   const CameraFrame* camera, const Trajectory& trajectory,
                   const Eigen::Isometry3d& base_from_lidar,

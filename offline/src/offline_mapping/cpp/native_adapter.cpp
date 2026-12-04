@@ -1,5 +1,6 @@
 // Runtime adapter: no dataset/filesystem/clock publishing and no source
 // republish.
+#include "inputs/proto_codec.hpp"
 #include "mapping/acquisition.hpp"
 #include "mapping/persistence.hpp"
 #include <Eigen/Geometry>
@@ -19,7 +20,6 @@
 #include <nav_msgs/msg/odometry.hpp>
 #include <nlohmann/json.hpp>
 #include <optional>
-#include "inputs/proto_codec.hpp"
 #include <rclcpp/rclcpp.hpp>
 #include <runtime.pb.h>
 #include <sensor_msgs/msg/camera_info.hpp>
@@ -32,26 +32,31 @@
 
 using Envelope = indoor_transport::Envelope;
 namespace {
+/// @brief Throws std::runtime_error with @p reason when an adapter invariant fails.
 void require(bool ok, const char* reason) {
     if (!ok)
         throw std::runtime_error(reason);
 }
+/// @brief Validates that all three components of a Protobuf Vector3 are finite.
 void vector(const common::Vector3& v) {
     require(std::isfinite(v.x()) && std::isfinite(v.y()) &&
                 std::isfinite(v.z()),
             "nonfinite vector");
 }
+/// @brief Validates that a Protobuf Quaternion is finite and approximately unit-length.
 void quaternion(const common::Quaternion& q) {
     const double n =
         q.x() * q.x() + q.y() * q.y() + q.z() * q.z() + q.w() * q.w();
     require(std::isfinite(n) && std::abs(n - 1.) <= 1e-3, "invalid quaternion");
 }
+/// @brief Copies a validated Protobuf Vector3 into a ROS geometry message point/vector.
 template <class T> void xyz(T& out, const common::Vector3& in) {
     vector(in);
     out.x = in.x();
     out.y = in.y();
     out.z = in.z();
 }
+/// @brief Copies a validated Protobuf Quaternion into a ROS geometry quaternion.
 template <class T> void rotation(T& out, const common::Quaternion& in) {
     quaternion(in);
     out.x = in.x();
@@ -59,6 +64,7 @@ template <class T> void rotation(T& out, const common::Quaternion& in) {
     out.z = in.z();
     out.w = in.w();
 }
+/// @brief Converts a Protobuf common::Header into a ROS std_msgs::msg::Header.
 std_msgs::msg::Header header(const common::Header& h) {
     std_msgs::msg::Header out;
     out.frame_id = h.frame_id();
@@ -70,8 +76,11 @@ std_msgs::msg::Header header(const common::Header& h) {
 }
 } // namespace
 
+/// @brief ROS 2 node translating ProtoEnvelope topics into native RTAB-Map inputs,
+/// private RGB-D acquisition containers, and optional persistence-filtered clouds.
 class NativeAdapter : public rclcpp::Node {
 public:
+    /// @brief Declares adapter parameters and binds all ProtoEnvelope subscriptions and native publishers.
     NativeAdapter() : Node("offline_native_adapter") {
         const bool acquisition_enabled =
             declare_parameter("acquisition_enabled", false);
@@ -187,6 +196,7 @@ public:
     }
 
 private:
+    /// @brief Subscribes to a ProtoEnvelope topic, enforces single-authority monotonic delivery, and queues until config/TF context arrives.
     template <class Proto, class Callback>
     void bind(const std::string& topic, const rclcpp::QoS& qos,
               bool needs_context, Callback callback) {
@@ -240,6 +250,7 @@ private:
                 complete_geometry();
             }));
     }
+    /// @brief Flushes queued callbacks once matching configuration and static transform tree are active.
     void drain() {
         if (!config_ || tree_config_ != config_)
             return;
@@ -250,6 +261,7 @@ private:
         }
         pending_bytes_ = 0;
     }
+    /// @brief Validates and latches the static rig TransformTree onto /tf_static and caches base_from_lidar.
     void tree(const common::TransformTree& m) {
         require(m.is_static() && m.header().frame_id() == "base_link" &&
                     m.transforms_size() == 4,
@@ -313,6 +325,7 @@ private:
             static_tf_->publish(tree_);
         drain();
     }
+    /// @brief Converts a Protobuf RGB or depth ImageFrame into sensor_msgs::Image and feeds Acquisition.
     void image(const visual::ImageFrame& m, const std::string& key) {
         const uint32_t channels = key == "rgb" ? 3 : 4;
         require(m.header().frame_id() == "camera_color_optical_frame" &&
@@ -333,6 +346,7 @@ private:
         if (acquisition_)
             acquisition_->image(key, out);
     }
+    /// @brief Converts a Protobuf CameraInfo into sensor_msgs::CameraInfo and feeds Acquisition.
     void camera(const visual::CameraInfo& m, const std::string& key) {
         require(m.header().frame_id() == "camera_color_optical_frame" &&
                     m.width() > 0 && m.height() > 0 && m.k_size() == 9 &&
@@ -365,6 +379,7 @@ private:
         if (acquisition_)
             acquisition_->info(key, out);
     }
+    /// @brief Validates a processed 24-byte LiDAR cloud and either publishes directly or queues for persistence filtering.
     void cloud(const lidar::PointCloud& m) {
         require(m.header().frame_id() == "lidar_link" &&
                     m.layout_id() == "processed_lidar" && m.height() == 1 &&
@@ -452,6 +467,7 @@ private:
             drain_geometry();
         }
     }
+    /// @brief Converts Protobuf rig Odometry into nav_msgs::Odometry and /tf (odom -> base_link), advancing Acquisition and persistence pairing.
     void odometry(const motion::Odometry& m) {
         require(m.header().frame_id() == "odom" &&
                     m.child_frame_id() == "base_link",
@@ -532,6 +548,7 @@ private:
         std::optional<sensor_msgs::msg::PointCloud2> cloud;
         std::optional<Eigen::Matrix4d> pose;
     };
+    /// @brief Accepts the private initial IMU support pose before public odometry and emits a readiness ACK.
     void bootstrap(const motion::Odometry& m) {
         require(acquisition_ && bootstrap_stamp_ < 0 && !public_odom_seen_ &&
                     !scan_seen_,
@@ -557,11 +574,13 @@ private:
                          .dump();
         bootstrap_ready_->publish(ready);
     }
+    /// @brief Resets the sliding-window PersistenceFilter instance with configured parameters.
     void reset_persistence() {
         persistence_ = std::make_unique<indoor_sensing::PersistenceFilter>(
             persistence_voxel_, persistence_window_, persistence_minimum_,
             persistence_capacity_);
     }
+    /// @brief Finalizes any unpaired tail scans once the EOF completion watermark is received.
     void complete_geometry() {
         if (!completion_ || !config_ || tree_config_ != config_ ||
             !pending_.empty())
@@ -585,6 +604,7 @@ private:
         completion_.reset();
         drain_geometry();
     }
+    /// @brief Publishes a JSON persistence-filter disposition record for one scan.
     void geometry_diagnostic(int64_t stamp, const GeometryPair& pair,
                              const indoor_sensing::PersistenceResult& result,
                              const std::string& reason) {
@@ -603,6 +623,7 @@ private:
         message.data = data.dump();
         diagnostics_->publish(message);
     }
+    /// @brief Pairs buffered scans with exact-stamp odometry, runs PersistenceFilter, compacts points in place, and publishes.
     void drain_geometry() {
         size_t bytes = 0, clouds = 0;
         for (const auto& p : pairing_)
@@ -721,6 +742,7 @@ private:
         completion_subscription_;
 };
 
+/// @brief Entry point spinning NativeAdapter on a single-threaded ROS 2 executor.
 int main(int argc, char** argv) {
     rclcpp::init(argc, argv);
     try {

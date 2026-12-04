@@ -10,6 +10,10 @@
 #include <rclcpp_components/node_factory.hpp>
 #include <stdexcept>
 
+/// @brief Deterministic single-threaded launcher for RTAB-Map's CoreWrapper.
+/// @details Fixes RNG seeds and OpenCV thread count, loads CoreWrapper via
+/// rclcpp_components, and aborts cleanly if /clock regresses so stale TF/map
+/// state can never leak across epochs.
 int main(int argc, char** argv) {
     try {
         constexpr int seed = 5910;
@@ -27,9 +31,10 @@ int main(int argc, char** argv) {
             "rclcpp_components::NodeFactoryTemplate<rtabmap_slam::"
             "CoreWrapper>");
         auto instance = factory->create_node_instance(rclcpp::NodeOptions{});
-        std::cout << "IndoorSensing backend policy: CoreWrapper component, seed="
-                  << seed << ", OpenCV threads=" << cv::getNumThreads()
-                  << ", SingleThreadedExecutor" << std::endl;
+        std::cout
+            << "IndoorSensing backend policy: CoreWrapper component, seed="
+            << seed << ", OpenCV threads=" << cv::getNumThreads()
+            << ", SingleThreadedExecutor" << std::endl;
         rclcpp::executors::SingleThreadedExecutor executor;
         // CoreWrapper's TF thread retains its last correction independently of
         // the exporter. A new clock epoch must retire the entire component,

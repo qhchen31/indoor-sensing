@@ -14,22 +14,29 @@
 #include <visual.pb.h>
 
 namespace indoor_sensing {
+/// @brief Associates fusion-declared RGB-D pairs with LiDAR scan timestamps for RTAB-Map.
+/// @details Packages unmodified RGB/depth images and CameraInfo into a private RGBDImage
+/// stamped at the scan association time while verifying odometry bracketing without extrapolation.
 class Acquisition {
 public:
     using Image = sensor_msgs::msg::Image;
     using Info = sensor_msgs::msg::CameraInfo;
     using RGBD = rtabmap_msgs::msg::RGBDImage;
+    /// @brief Constructs the associator with a callback invoked when a complete RGBDImage is ready.
     explicit Acquisition(std::function<void(const RGBD&)> publish)
         : publish_(std::move(publish)) {}
+    /// @brief Caches a native RGB or depth image under bounded byte capacity and attempts emission.
     void image(const std::string& key, const Image& value) {
         retain(images_[key], stamp(value.header), value);
         check_bytes();
         drain();
     }
+    /// @brief Caches a native RGB or depth CameraInfo message and attempts emission.
     void info(const std::string& key, const Info& value) {
         retain(infos_[key], stamp(value.header), value);
         drain();
     }
+    /// @brief Records validated camera frame metadata (P01) and attempts emission.
     void camera(const visual::FrameMetadata& value) {
         check(value.header().frame_id() == "camera_color_optical_frame" &&
                   value.depth_stamp_ns() >= 0 && value.capture_id() > 0,
@@ -37,6 +44,7 @@ public:
         retain(cameras_, value.header().stamp_ns(), value);
         drain();
     }
+    /// @brief Records fusion pairing metadata (P10), enforcing the 33 ms exposure bound.
     void fusion(const fusion::FrameMetadata& value) {
         check(value.header().frame_id() == "lidar_link" &&
                   value.lidar_capture_id() > 0,
@@ -53,6 +61,7 @@ public:
         retain(fusions_, value.header().stamp_ns(), value);
         drain();
     }
+    /// @brief Registers a valid processed LiDAR scan timestamp and sequence ID in monotonic order.
     void scan(int64_t time, uint64_t sequence, bool valid) {
         if (!valid)
             return;
@@ -61,6 +70,7 @@ public:
         check(scans_.size() <= 8, "bounded acquisition scan queue exhausted");
         drain();
     }
+    /// @brief Records public odometry validity at @p time (ns) to advance the bracketing watermark.
     void odometry(int64_t time, bool valid) {
         check(odometry_.emplace(time, valid).second,
               "duplicate acquisition odometry");
@@ -72,6 +82,7 @@ public:
         last_odometry_ = time;
         drain();
     }
+    /// @brief Seeds the lower odometry bracket with an initial bootstrap pose prior to public odometry.
     void bootstrap(int64_t time) {
         check(odometry_.empty() && span_.empty(),
               "bootstrap must precede public odometry");

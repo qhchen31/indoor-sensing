@@ -4,8 +4,9 @@
 #include <iostream>
 #include <stdexcept>
 
-// Small working example. Production validators must also check topic-specific
-// profile, active config version, acquisition time and matching CameraInfo.
+/// @brief Validates an rgb8 ImageFrame against schema_major=2 layout invariants.
+/// Small working example; production validators also check topic-specific
+/// profile, active config version, acquisition time, and matching CameraInfo.
 void ValidateRgb(const visual::ImageFrame& frame) {
     if (!frame.has_header() || frame.header().schema_major() != 2 ||
         frame.header().config_version() == 0 ||
@@ -20,6 +21,7 @@ void ValidateRgb(const visual::ImageFrame& frame) {
     }
 }
 
+/// @brief Entry point: verifies ProtoEnvelope encode/decode round-trip fidelity.
 int main() {
     visual::ImageFrame source;
     auto* header = source.mutable_header();

@@ -1,3 +1,4 @@
+#include "inputs/proto_codec.hpp"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -15,7 +16,6 @@
 #include <mapping.pb.h>
 #include <nav_msgs/msg/occupancy_grid.hpp>
 #include <nlohmann/json.hpp>
-#include "inputs/proto_codec.hpp"
 #include <rclcpp/rclcpp.hpp>
 #include <rtabmap_msgs/msg/info.hpp>
 #include <rtabmap_msgs/msg/map_data.hpp>
@@ -36,6 +36,7 @@ int64_t stamp(const builtin_interfaces::msg::Time& time) {
         throw std::runtime_error("invalid native ROS timestamp");
     return int64_t(time.sec) * 1000000000 + time.nanosec;
 }
+/// @brief Serializes a ROS Pose/Transform position and quaternion into a JSON object.
 template <class T> Json pose(const T& value) {
     return {value.position.x,    value.position.y,    value.position.z,
             value.orientation.x, value.orientation.y, value.orientation.z,
@@ -46,6 +47,7 @@ Json transform(const geometry_msgs::msg::Transform& value) {
             value.rotation.x,    value.rotation.y,    value.rotation.z,
             value.rotation.w};
 }
+/// @brief Validates that a JSON pose object has finite translation and an approximately unit quaternion.
 bool valid_transform(const Json& value) {
     if (value.size() != 7)
         return false;
@@ -59,6 +61,7 @@ bool valid_transform(const Json& value) {
     }
     return std::abs(norm - 1.) < 1e-3;
 }
+/// @brief Atomically writes binary bytes to @p path (via temporary file rename) and checks stream close errors.
 void save(const fs::path& path, std::string_view bytes,
           std::string_view body = {}) {
     std::ofstream stream(path, std::ios::binary | std::ios::trunc);
@@ -148,12 +151,14 @@ public:
             },
             threshold);
     }
+    /// @brief Transitions the exporter into a sticky failed state and publishes an invalid status.
     void mark_failed(const std::string& reason) {
         halted_ = true;
         status(last_observation_, false, "backend export failed: " + reason);
     }
 
 private:
+    /// @brief Populates a map-frame Protobuf common::Header with schema_major=2 and active config_version.
     void header(common::Header* value, int64_t time, uint64_t sequence) {
         value->set_stamp_ns(time);
         value->set_frame_id("map");
@@ -161,6 +166,7 @@ private:
         value->set_config_version(active_config_);
         value->set_schema_major(2);
     }
+    /// @brief Serializes a Protobuf message into a ROS 2 ProtoEnvelope.
     template <class Proto> Envelope envelope(const Proto& message) {
         return indoor_transport::Encode(message, [](const auto& m) {
             const auto& h = m.header();
@@ -170,6 +176,7 @@ private:
                 throw std::runtime_error("invalid export identity/header");
         });
     }
+    /// @brief Publishes a MappingStatus update on /mapping/mapping/MappingStatus/status.
     void status(int64_t time, bool valid, const std::string& diagnostic) {
         if (!active_config_)
             return;
@@ -196,6 +203,7 @@ private:
         status_pub_->publish(envelope(value));
         save(directory_ / "maps/current/status.pb", value.SerializeAsString());
     }
+    /// @brief Validates and activates the RuntimeConfiguration epoch; rejects mid-run config changes.
     void configuration(const Envelope& value) {
         if (!epoch_valid())
             return;
@@ -225,6 +233,7 @@ private:
                "waiting for actual backend graph/map/TF snapshot");
         commit();
     }
+    /// @brief Tracks RTAB-Map Info callbacks for loop closure / proximity acceptance flags.
     void statistics(const rtabmap_msgs::msg::Info& value) {
         if (!epoch_valid())
             return;
@@ -246,6 +255,7 @@ private:
         events_ << record.dump() << '\n';
         events_.flush();
     }
+    /// @brief Validates RTAB-Map MapData graph updates, tracks non-local loop candidates, and triggers commit().
     void graph(rtabmap_msgs::msg::MapData::ConstSharedPtr value) {
         if (!epoch_valid())
             return;
@@ -348,6 +358,7 @@ private:
                "waiting for matching backend geometry/TF revision");
         commit();
     }
+    /// @brief Monitors /tf for map->odom transforms, rejecting unauthorized external authorities when publish_committed_tf is active.
     void tf(const tf2_msgs::msg::TFMessage& value,
             const rclcpp::MessageInfo& info) {
         if (!epoch_valid())
@@ -381,6 +392,7 @@ private:
                 commit();
             }
     }
+    /// @brief Checks whether the latest external /tf map->odom correction matches RTAB-Map's graph correction within tolerance.
     bool matches_external_tf(const Json& correction) const {
         if (!valid_transform(tf_transform_))
             return false;
@@ -397,6 +409,7 @@ private:
         }
         return 1. - std::abs(dot) / std::sqrt(a * b) <= 1e-10;
     }
+    /// @brief Atomically commits a synchronized map revision: exports PCD/PGM/YAML/CSV/Protobuf snapshots and publishes exact-stamp map->odom TF.
     void commit() {
         if (!epoch_valid() || !active_config_ || !graph_ || !cloud_ || !grid_)
             return;
@@ -432,7 +445,8 @@ private:
                     offsets[i] = f.offset;
                 }
         const size_t point_count = size_t(cloud_->width) * cloud_->height;
-        if (std::find(offsets.begin(), offsets.end(), missing) != offsets.end() ||
+        if (std::find(offsets.begin(), offsets.end(), missing) !=
+                offsets.end() ||
             cloud_->row_step < size_t(cloud_->width) * cloud_->point_step ||
             cloud_->data.size() != size_t(cloud_->row_step) * cloud_->height ||
             point_count > indoor_transport::kDefaultMaxBytes / 16)
@@ -562,7 +576,8 @@ private:
         if (!trajectory)
             throw std::runtime_error("optimized trajectory write failed");
         if (publish_committed_tf_) {
-            // Use the graph's acquisition stamp so exact TF2 lookups stay valid.
+            // Use the graph's acquisition stamp so exact TF2 lookups stay
+            // valid.
             tf2_msgs::msg::TFMessage message;
             auto& sample = message.transforms.emplace_back();
             sample.header.stamp = graph_->header.stamp;
@@ -596,6 +611,7 @@ private:
             pending_loop_snapshot_ = false;
         }
     }
+    /// @brief Verifies that /clock has not regressed into a new epoch.
     bool epoch_valid() {
         if (clock_regressed_.exchange(false)) {
             halted_ = true;
@@ -605,6 +621,7 @@ private:
         }
         return !halted_;
     }
+    /// @brief Periodic timer callback monitoring map freshness and clock epoch validity.
     void freshness() {
         if (!epoch_valid())
             return;
@@ -665,6 +682,7 @@ private:
     rclcpp::TimerBase::SharedPtr freshness_timer_;
     rclcpp::JumpHandler::SharedPtr clock_jump_;
 };
+/// @brief Entry point spinning BusinessExport on a single-threaded ROS 2 executor.
 int main(int argc, char** argv) {
     rclcpp::init(argc, argv);
     std::shared_ptr<BackendExport> node;

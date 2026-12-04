@@ -7,16 +7,18 @@
 #include <stdexcept>
 
 extern "C" int indoor_gicp_align(const float*, int, const float*, int,
-                                   const double*, double, int, double*,
-                                   double*) noexcept;
+                                 const double*, double, int, double*,
+                                 double*) noexcept;
 namespace indoor_sensing {
 namespace {
+/// @brief Converts an IMU navigation state into an Eigen SE(3) isometry.
 Eigen::Isometry3d pose(const State& state) {
     Eigen::Isometry3d value = Eigen::Isometry3d::Identity();
     value.linear() = state.rotation.toRotationMatrix();
     value.translation() = state.position;
     return value;
 }
+/// @brief Parses and validates a rigid SE(3) extrinsic transform from a YAML node.
 Eigen::Isometry3d extrinsic(const YAML::Node& node) {
     Eigen::Isometry3d value = Eigen::Isometry3d::Identity();
     const auto t = node["translation"], q = node["quaternion_xyzw"];
@@ -33,6 +35,7 @@ Eigen::Isometry3d extrinsic(const YAML::Node& node) {
     value.linear() = rotation.toRotationMatrix();
     return value;
 }
+/// @brief Quantizes a 3D point into integer voxel coordinates of edge length @p size (m).
 std::array<int64_t, 3> voxel(const Eigen::Vector3f& point, double size) {
     std::array<int64_t, 3> key;
     for (size_t axis = 0; axis < key.size(); ++axis) {
@@ -43,6 +46,7 @@ std::array<int64_t, 3> voxel(const Eigen::Vector3f& point, double size) {
     }
     return key;
 }
+/// @brief Packs a vector of 3D points into a flat float XYZ array for the GICP C ABI.
 std::vector<float> packed(const std::vector<Eigen::Vector3f>& points) {
     std::vector<float> value;
     value.reserve(points.size() * 3);
@@ -52,6 +56,7 @@ std::vector<float> packed(const std::vector<Eigen::Vector3f>& points) {
 }
 } // namespace
 
+/// @brief Loads rig extrinsics and initializes gravity alignment and gyro bias from static IMU samples.
 Frontend::Frontend(const YAML::Node& geometry, const YAML::Node& parameters,
                    std::vector<Imu> imu)
     : parameters_(parameters), imu_(std::move(imu)) {
@@ -76,7 +81,8 @@ Frontend::Frontend(const YAML::Node& geometry, const YAML::Node& parameters,
     if (!std::isfinite(velocity_gain) || velocity_gain < 0 || velocity_gain > 1)
         throw std::runtime_error("invalid velocity correction gain");
     for (size_t i = 0; i < imu_.size(); ++i) {
-        if (imu_[i].stamp < 0 || !imu_[i].gyro.allFinite() || !imu_[i].accel.allFinite() ||
+        if (imu_[i].stamp < 0 || !imu_[i].gyro.allFinite() ||
+            !imu_[i].accel.allFinite() ||
             (i && imu_[i].stamp <= imu_[i - 1].stamp))
             throw std::runtime_error("invalid IMU series");
     }
@@ -115,6 +121,7 @@ Frontend::Frontend(const YAML::Node& geometry, const YAML::Node& parameters,
               Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero()};
 }
 
+/// @brief Linearly interpolates the IMU sample at @p stamp (ns), rejecting gaps exceeding maximum_imu_gap_ns.
 Imu Frontend::measurement(int64_t stamp) const {
     auto next =
         std::lower_bound(imu_.begin(), imu_.end(), stamp,
@@ -133,6 +140,7 @@ Imu Frontend::measurement(int64_t stamp) const {
             (1. - fraction) * previous->accel + fraction * next->accel};
 }
 
+/// @brief Propagates rotation, velocity, and position via midpoint IMU integration up to @p end (ns).
 std::vector<State> Frontend::propagate(int64_t end) {
     std::vector<State> states{state_};
     auto next =
@@ -167,6 +175,7 @@ std::vector<State> Frontend::propagate(int64_t end) {
     return states;
 }
 
+/// @brief Motion-compensates each raw LiDAR point from its acquisition offset into the scan-end frame.
 std::vector<ProcessedPoint>
 Frontend::deskew(const RawScan& scan, const std::vector<State>& states) const {
     const Eigen::Isometry3d end_from_world =
@@ -178,7 +187,8 @@ Frontend::deskew(const RawScan& scan, const std::vector<State>& states) const {
     for (size_t i = 0; i < scan.xyz.size(); ++i) {
         if (!scan.xyz[i].allFinite() ||
             scan.xyz[i].cwiseAbs().maxCoeff() > 100000. ||
-            !std::isfinite(scan.intensity[i]) || scan.offsets[i] >= scan.end - scan.start ||
+            !std::isfinite(scan.intensity[i]) ||
+            scan.offsets[i] >= scan.end - scan.start ||
             (i && scan.offsets[i] < last))
             throw std::runtime_error("invalid raw point geometry/time");
         const int64_t stamp = scan.start + scan.offsets[i];
@@ -202,6 +212,7 @@ Frontend::deskew(const RawScan& scan, const std::vector<State>& states) const {
     return output;
 }
 
+/// @brief Selects one representative XYZ point per voxel of size @p voxel_m for GICP registration.
 std::vector<Eigen::Vector3f>
 Frontend::representatives(const std::vector<ProcessedPoint>& points,
                           double size) const {
@@ -214,6 +225,7 @@ Frontend::representatives(const std::vector<ProcessedPoint>& points,
     return output;
 }
 
+/// @brief Transforms deskewed scan points into odom and maintains the bounded local GICP submap.
 void Frontend::update_map(const std::vector<ProcessedPoint>& points,
                           const Eigen::Isometry3d& world_from_lidar) {
     const double size = parameters_["submap_voxel_m"].as<double>();
@@ -240,10 +252,12 @@ void Frontend::update_map(const std::vector<ProcessedPoint>& points,
     }
 }
 
+/// @brief Converts an IMU-frame navigation state into the base_link SE(3) pose.
 Eigen::Isometry3d Frontend::base_pose(const State& state) const {
     return pose(state) * base_from_imu_.inverse();
 }
 
+/// @brief Processes one raw LiDAR scan: IMU propagation, deskewing, GICP alignment, and submap update.
 Result Frontend::process(const RawScan& scan) {
     Result result;
     result.base_pose = base_pose(state_);
@@ -294,7 +308,8 @@ Result Frontend::process(const RawScan& scan) {
                 states.back().rotation.toRotationMatrix().transpose());
             const Eigen::Vector3d displacement =
                 imu_corrected.translation() - states.back().position;
-            const double velocity_gain = parameters_["velocity_correction_gain"].as<double>();
+            const double velocity_gain =
+                parameters_["velocity_correction_gain"].as<double>();
             for (auto& state : states) {
                 const double fraction = double(state.stamp - scan.start) /
                                         double(scan.end - scan.start);
@@ -303,9 +318,8 @@ Result Frontend::process(const RawScan& scan) {
                                   state.rotation)
                                      .normalized();
                 state.position += fraction * displacement;
-                state.velocity +=
-                    velocity_gain * displacement /
-                    (double(scan.end - scan.start) * 1e-9);
+                state.velocity += velocity_gain * displacement /
+                                  (double(scan.end - scan.start) * 1e-9);
             }
             points = deskew(scan, states);
             world_from_lidar = pose(states.back()) * imu_from_lidar_;

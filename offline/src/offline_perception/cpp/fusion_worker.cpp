@@ -5,15 +5,18 @@
 #include <yaml-cpp/yaml.h>
 
 namespace {
+/// @brief Reads a little-endian scalar from the binary IFU1 stdin stream.
 template <class T> T read() {
     T value;
     if (!std::cin.read(reinterpret_cast<char*>(&value), sizeof(T)))
         throw std::runtime_error("truncated fusion packet");
     return value;
 }
+/// @brief Writes a little-endian scalar to stdout.
 template <class T> void write(T value) {
     std::cout.write(reinterpret_cast<const char*>(&value), sizeof(T));
 }
+/// @brief Reads a length-prefixed YAML/string payload (max 1 MiB) from stdin.
 std::string text() {
     auto n = read<uint32_t>();
     if (n > 1048576)
@@ -23,6 +26,7 @@ std::string text() {
         throw std::runtime_error("truncated fusion metadata");
     return value;
 }
+/// @brief Parses and validates a rigid SE(3) extrinsic transform from a YAML node.
 Eigen::Isometry3d transform(const YAML::Node& node) {
     auto t = node["translation"], q = node["quaternion_xyzw"];
     if (t.size() != 3 || q.size() != 4)
@@ -40,6 +44,7 @@ Eigen::Isometry3d transform(const YAML::Node& node) {
 }
 } // namespace
 
+/// @brief Sandboxed stdin/stdout worker executing LiDAR-RGB-D fusion over the IFU1 pipe protocol.
 int main() {
     std::ios::sync_with_stdio(false);
     std::cin.tie(nullptr);
@@ -124,11 +129,11 @@ int main() {
                                    camera.depth.size() * sizeof(float)))
                     throw std::runtime_error("truncated fusion depth");
             }
-            const auto result =
-                indoor_sensing::fuse(points, end, paired ? &camera : nullptr,
-                               trajectory, base_from_lidar, base_from_camera,
-                               config["maximum_pair_delta_ns"].as<int64_t>(),
-                               config["occlusion_tolerance_m"].as<double>());
+            const auto result = indoor_sensing::fuse(
+                points, end, paired ? &camera : nullptr, trajectory,
+                base_from_lidar, base_from_camera,
+                config["maximum_pair_delta_ns"].as<int64_t>(),
+                config["occlusion_tolerance_m"].as<double>());
             write<uint8_t>('R');
             write<uint32_t>(sequence);
             write<uint8_t>(result.paired);

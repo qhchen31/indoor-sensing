@@ -7,6 +7,7 @@
 #include <type_traits>
 
 namespace {
+/// @brief Reads a trivially copyable little-endian scalar from stdin.
 template <class T> T read() {
     static_assert(std::is_trivially_copyable<T>::value, "wire scalar");
     T value;
@@ -14,9 +15,11 @@ template <class T> T read() {
         throw std::runtime_error("truncated input packet");
     return value;
 }
+/// @brief Writes a little-endian scalar value to stdout.
 template <class T> void write(T value) {
     std::cout.write(reinterpret_cast<const char*>(&value), sizeof(T));
 }
+/// @brief Reads a length-prefixed UTF-8/YAML metadata string (max 1 MiB) from stdin.
 std::string read_text() {
     const auto size = read<uint32_t>();
     if (size > 1024 * 1024)
@@ -26,10 +29,12 @@ std::string read_text() {
         throw std::runtime_error("truncated metadata");
     return value;
 }
+/// @brief Writes a length-prefixed string to stdout.
 void text(const std::string& value) {
     write<uint32_t>(value.size());
     std::cout.write(value.data(), value.size());
 }
+/// @brief Serializes a 4x4 SE(3) pose matrix in row-major double order to stdout.
 void pose(const Eigen::Isometry3d& value) {
     for (int r = 0; r < 4; ++r)
         for (int c = 0; c < 4; ++c)
@@ -37,6 +42,7 @@ void pose(const Eigen::Isometry3d& value) {
 }
 } // namespace
 
+/// @brief Sandboxed stdin/stdout worker driving Frontend over the binary IEW1 pipe protocol.
 int main() {
     std::ios::sync_with_stdio(false);
     std::cin.tie(nullptr);
@@ -61,8 +67,8 @@ int main() {
                 sample.accel[j] = read<double>();
             imu.push_back(sample);
         }
-        indoor_sensing::Frontend frontend(config["geometry"], config["parameters"],
-                                    std::move(imu));
+        indoor_sensing::Frontend frontend(config["geometry"],
+                                          config["parameters"], std::move(imu));
         write<uint32_t>(0x314b4f49); // IOK1, initialization completed.
         std::cout.flush();
         for (;;) {

@@ -1,10 +1,17 @@
 # IndoorSensing 离线建图系统使用说明
 
-`IndoorSensing` 是一个面向 Linux 与 ROS 2 Humble 的室内多传感器离线建图与融合独立交付包。项目内置两套脱敏合成测试场景——动态仓库（`synthetic_dynamic_warehouse_v1`，240 帧）与 6-DoF 异步曝光场景（`synthetic_6dof_async_v1`，100 帧）——读取 LiDAR、IMU 与 RGB-D 观测，由 **C++17 核心**完成运动估计、点云去畸变、采集时刻跨模态融合、动态持久性过滤以及基于 RTAB-Map 的后端闭环与地图导出；**Python 层**负责离线数据白名单读取、MCAP 持久化、Bubblewrap 进程沙箱调度与只读 RViz 归档可视化。
+`IndoorSensing` 是一个面向 Linux 与 ROS 2 Humble 的室内多传感器离线建图与融合独立交付包。项目系统读取事先录制好的激光雷达（LiDAR）、惯性测量单元（IMU）和深度相机（RGB-D）数据，经过四个自动流水线步骤后，输出**室内 3D 点云地图、2D 平面导航地图、机器人运动轨迹**，并支持在 RViz 中交互查看。源码功能划分如下：
 
-系统严格区分两条处理路径：
-- **`estimate` 路径（默认）**：仅消费脱敏后的传感器原始观测，通过 `ObservationReader` 白名单与 Bubblewrap 命名空间沙箱双重阻断仿真真值访问（`truth_access: denied`）。
-- **`reference` 路径（`--reference`）**：显式回放同一仓库场景中带标签的仿真参考记录与真值轨迹（`truth_access: allowed_and_labeled`），仅用于对照验证，不作为 SLAM 估计结果。
+- **计算层（C++17）**：负责运动估计、点云去畸变、跨模态上色融合、动态物体过滤，以及基于 RTAB-Map 的后端闭环纠偏与地图导出。
+- **调度与工程层（Python）**：负责安全读取数据、将过程数据归档为 MCAP 录像文件、通过沙箱隔离核心算法，以及启动只读可视化界面。
+
+为了客观评估算法效果，系统内置两套脱敏合成测试场景：240 帧动态仓库场景（`synthetic_dynamic_warehouse_v1`）与 100 帧 6-DoF 异步曝光场景（`synthetic_6dof_async_v1`）。
+
+项目严格区分两条运行路径：
+
+- **`estimate` 路径（默认，实际工作模式）**：算法只能看到脱敏后的原始传感器观测，系统通过 `ObservationReader` 白名单和 Bubblewrap 进程沙箱双重阻断仿真真值访问（`truth_access: denied`），确保算法完全依靠自身信息完成定位与建图。
+- **`reference` 路径（`--reference`，回放验证模式）**：显式回放带标签的参考记录与真值轨迹（`truth_access: allowed_and_labeled`），用于检查融合与建图后端是否正常，或作为 `estimate` 结果的对比基准，**但不计作 SLAM 估计精度**。
+
 
 > **源码仓库与本地说明**：
 > - GitHub 源码仓库：<https://github.com/qhchen31/indoor-sensing>
@@ -14,29 +21,32 @@
 
 ## 目录
 
-- [1. 系统架构与核心流程](#1-系统架构与核心流程)
-  - [1.1 四阶段离线处理流水线](#11-四阶段离线处理流水线)
-  - [1.2 两条轨迹路径与真值隔离机制](#12-两条轨迹路径与真值隔离机制)
-- [2. 环境要求与安装编译](#2-环境要求与安装编译)
-  - [2.1 系统与依赖安装](#21-系统与依赖安装)
-  - [2.2 虚拟环境与分步编译](#22-虚拟环境与分步编译)
-  - [2.3 关键环境变量](#23-关键环境变量)
-- [3. 快速运行与命令行参考](#3-快速运行与命令行参考)
-  - [3.1 `start.sh` 统一入口命令](#31-startsh-统一入口命令)
-  - [3.2 运行输出目录与核心产物](#32-运行输出目录与核心产物)
-  - [3.3 RViz 归档可视化与图层说明](#33-rviz-归档可视化与图层说明)
-  - [3.4 分阶段底层调度工具（高级用法）](#34-分阶段底层调度工具高级用法)
-- [4. 通信契约与接口规范](#4-通信契约与接口规范)
-  - [4.1 `ProtoEnvelope` 与 Protobuf 协议族](#41-protoenvelope-与-protobuf-协议族)
-  - [4.2 标准 ROS 2 主题一览](#42-标准-ros-2-主题一览)
-  - [4.3 紧凑二进制点云布局](#43-紧凑二进制点云布局)
-- [5. 配置文件与核心算法参数](#5-配置文件与核心算法参数)
-  - [5.1 全局契约配置（`config/`）](#51-全局契约配置config)
-  - [5.2 前端、融合与后端核心参数](#52-前端融合与后端核心参数)
-  - [5.3 内置数据集规格与标定外参](#53-内置数据集规格与标定外参)
-- [6. 代码目录结构](#6-代码目录结构)
-- [7. 基础测试与验证](#7-基础测试与验证)
-- [8. 常见问题与故障排查（Q&A）](#8-常见问题与故障排查qa)
+- [IndoorSensing 离线建图系统使用说明](#indoorsensing-离线建图系统使用说明)
+  - [目录](#目录)
+  - [1. 系统架构与核心流程](#1-系统架构与核心流程)
+    - [1.1 四阶段离线处理流水线](#11-四阶段离线处理流水线)
+    - [1.2 两条轨迹路径与真值隔离机制](#12-两条轨迹路径与真值隔离机制)
+  - [2. 环境要求与安装编译](#2-环境要求与安装编译)
+    - [2.1 系统与依赖安装](#21-系统与依赖安装)
+    - [2.2 虚拟环境与分步编译](#22-虚拟环境与分步编译)
+    - [2.3 环境变量](#23-环境变量)
+  - [3. 快速运行与命令行参考](#3-快速运行与命令行参考)
+    - [3.1 `start.sh` 统一入口命令](#31-startsh-统一入口命令)
+    - [3.2 输出目录与核心产物](#32-输出目录与核心产物)
+    - [3.3 RViz 归档可视化与图层说明](#33-rviz-归档可视化与图层说明)
+    - [3.4 分阶段底层调度工具（高级用法）](#34-分阶段底层调度工具高级用法)
+  - [4. 通信契约与接口规范](#4-通信契约与接口规范)
+    - [4.1 `ProtoEnvelope` 与 Protobuf 协议族](#41-protoenvelope-与-protobuf-协议族)
+    - [4.2 标准 ROS 2 主题一览](#42-标准-ros-2-主题一览)
+    - [4.3 紧凑二进制点云布局](#43-紧凑二进制点云布局)
+  - [5. 配置文件与核心算法参数](#5-配置文件与核心算法参数)
+    - [5.1 全局契约配置（`config/`）](#51-全局契约配置config)
+    - [5.2 前端、融合与后端核心参数](#52-前端融合与后端核心参数)
+    - [5.3 内置数据集规格与标定外参](#53-内置数据集规格与标定外参)
+  - [6. 代码目录结构](#6-代码目录结构)
+  - [7. 基础测试与验证](#7-基础测试与验证)
+    - [回归验证结果](#回归验证结果)
+  - [8. 常见问题与故障排查（Q\&A）](#8-常见问题与故障排查qa)
 
 ---
 
@@ -44,34 +54,60 @@
 
 ### 1.1 四阶段离线处理流水线
 
-一次完整的仓库建图演示按确定性顺序依次执行四个阶段，各阶段之间通过 `offline/runs/<run-id>/` 下的 `outputs.mcap` 与原子写入的 `run_manifest.yaml` 交接：
+运行一次完整的建图演示，系统会按顺序自动走完以下**四个独立阶段**。每个阶段都会把结果固化为 `offline/runs/<run-id>/` 目录下的 `outputs.mcap`（数据录像）与 `run_manifest.yaml`（账本清单），下一阶段只读取上一阶段的成品，互不干扰：
 
 ```text
-[阶段 1: 源输入 / 运动估计]             [阶段 2: 跨模态融合]                [阶段 3: 后端建图与闭环]                     [阶段 4: 只读归档展示]
-estimate_offline.py (estimate)   --->   fuse_offline.py              --->   backend_offline.py                         --->   view_run.py + rviz2
-  └─ bwrap 沙箱: estimate_worker          └─ bwrap 沙箱: fusion_worker        ├─ native_adapter (C++17 关联+持久性过滤)       └─ /offline_demo/* 锁存主题
-或 reference.py (--reference)             ├─ 采集时刻连续位姿插值              ├─ backend_main / rtabmap (闭环+图优化)           ├─ 3D 地图 / 轨迹 / 图约束
-  └─ 回放 inputs.mcap + 真值标注          └─ 深度遮挡检查与 0xAARRGGBB 着色    └─ backend_export (PCD/PGM/YAML/CSV)             └─ RGB / 可选 LiDAR & 融合云
+[阶段 1] 源输入 / 运动估计 (<run-id>-source)
+  ├── estimate 模式 (默认): estimate_offline.py
+  │     └─ bwrap 沙箱: estimate_worker
+  │        (IMU 传播 + 去畸变 + GICP 配准)
+  └── reference 模式 (--reference): reference.py
+        └─ 回放 inputs.mcap + 真值标注
+          │
+          ▼  交付: outputs.mcap + run_manifest.yaml
+[阶段 2] 跨模态融合 (<run-id>-fusion)
+  └── fuse_offline.py -> bwrap 沙箱: fusion_worker
+        ├─ 采集时刻连续位姿插值
+        └─ 深度遮挡检查与 0xAARRGGBB 着色
+          │
+          ▼  交付: outputs.mcap + run_manifest.yaml
+[阶段 3] 后端建图与闭环 (<run-id>)
+  └── backend_offline.py
+        ├─ native_adapter  (C++17 关联 + 持久性过滤)
+        ├─ backend_main    (RTAB-Map 闭环 + 图优化)
+        └─ backend_export  (导出 PCD / PGM / YAML / CSV)
+          │
+          ▼  交付: maps/ + trajectory_optimized.csv
+[阶段 4] 只读归档展示
+  └── view_run.py + rviz2
+        └─ /offline_demo/* 锁存主题
+           (3D 地图 / 轨迹 / 图约束 / RGB 与预览图)
 ```
 
-1. **阶段 1（源输入 / 前端里程计，`<run-id>-source`）**：
-   - `estimate` 模式下，由 `estimate_offline.py` 读取白名单观测并经管道送入 Bubblewrap 隔离的 C++17 `estimate_worker`，完成 200 样本 IMU 重力对齐初始化、200 Hz IMU 连续状态传播、逐点时间偏移（`time_offset_ns`）运动去畸变、PCL GICP（`voxel=0.12 m`）配准与局部子图维护，输出 240 帧 `processed_lidar` 点云、`motion.Odometry` 与轨迹 `trajectory_frontend.csv`。
+1. **阶段 1（传感器/回放数据输入，`<run-id>-source`）**：
+   - `estimate` 模式下，由 `estimate_offline.py` 读取传感器观测数据并经管道送入 Bubblewrap 隔离的 `estimate_worker`，先用静止 IMU 样本对齐重力方向并估计陀螺仪零偏，再以 200 Hz IMU 连续推算姿态。结合每个激光点的精确时间偏移（`time_offset_ns`）做运动去畸变后，通过 PCL GICP（体素 `0.12 m`）配准局部子图，输出去畸变点云 `processed_lidar`、里程计 `motion.Odometry` 与前端轨迹 `trajectory_frontend.csv`。
    - `--reference` 模式下，由 `offline_inputs.reference` 回放 `inputs.mcap` 并校验静态 TF 树与真值引导位姿。
 2. **阶段 2（LiDAR–RGB-D 融合，`<run-id>-fusion`）**：
-   - `fuse_offline.py` 在 Bubblewrap 沙箱内启动 C++17 `fusion_worker`，在 33 ms 配对窗口内对每个点按其真实采集时刻插值位姿，经标定外参投影至 `camera_color_optical_frame`，结合光学深度图与 3 cm 遮挡容差完成 `0xAARRGGBB` 着色（严格保留原始输入几何，未着色点置 `color_valid=0` 而非丢弃）。
+   - 在 33 ms 配对窗口内为每帧去畸变点云匹配最近的 RGB-D 图像。因为相机和雷达的曝光时刻可能错开（异步曝光），程序会分别按扫描结束、RGB 曝光与深度曝光时刻在连续轨迹上插值位姿，再经过外参投影到相机画面（`camera_color_optical_frame`），结合深度图与 3 cm 遮挡容差完成着色。
 3. **阶段 3（后端 RTAB-Map 建图与地图导出，`<run-id>`）**：
-   - `backend_offline.py` 在隔离的本地 Fast DDS 域上拉起 C++17 `native_adapter`（执行私密 RGB-D 采集时间关联与按场景启用的 5 帧滑窗 0.10 m 体素持久性动态过滤）、RTAB-Map 后端（外部里程计模式，全局外观闭环检索 + 几何验证 + 位姿图优化，禁用 `RGBD/ProximityBySpace` 与内部重复 TF 发布 `publish_tf: false`）以及 `backend_export`（以 `publish_committed_tf:=true` 统一发布与图快照严格同时间戳的 `map -> odom` 校正 TF，并阻断外部未授权 TF 污染），导出 3D 点云（`map.pcd`）、2D 占据栅格（`map.pgm`/`map.yaml`）、优化轨迹（`trajectory_optimized.csv`）及闭环前后快照（`before_loop`/`after_loop`/`current`）。
-4. **阶段 4（只读归档展示）**：
-   - `view_run.py`（默认启用 `--display-previews`）在独立 `/offline_demo/*` 命名空间以 `Transient Local` 锁存发布归档主题及便携式 RGB8 深度/占据栅格预览图层（`/offline_demo/depth_preview`、`/offline_demo/map2d_preview`），不发布任何 `/clock`、`/tf` 或源业务主题，配合 `rviz2 -d offline/demo/archive.rviz` 与 `offline/demo/fastdds_loopback.xml` 安全交互查看。
+   三个 C++ 节点基于相同的本地 Fast DDS 域协同工作：
+   - `native_adapter`：把阶段 2 产物转成标准 ROS 2 消息，负责 RGB-D 采集时间关联；开启 `--persistence-filter`后，支持基于 “5 帧滑窗内 `0.10 m` 体素至少出现 3 次” 的规则过滤掉走动的人/车等动态物体。
+   - `backend_main`（内嵌 RTAB-Map）：以外部里程计模式运行，关闭相邻空间替补（`RGBD/ProximityBySpace: false`）与重复 TF 发布（`publish_tf: false`），实现全局外观闭环检索、几何校验与位姿图优化。
+   - `backend_export`：统一发布与图快照严格同时间戳的 `map -> odom` 校正 TF（阻断外部未授权 TF 污染），最终导出 3D 点云（`map.pcd`）、2D 平面栅格（`map.pgm`/`map.yaml`）、优化轨迹（`trajectory_optimized.csv`）及闭环前后对比快照（`before_loop` / `after_loop` / `current`）。
+
+4. **阶段 4（归档展示）**：
+   - 只读加载归档结果，在独立的命名空间下以 `Transient Local` 锁存方式发布地图、轨迹及兼容软件 OpenGL 的 RGB8 深度/栅格预览图（`/offline_demo/depth_preview`、`/offline_demo/map2d_preview`），用户可以通过 `rviz2 -d offline/demo/archive.rviz` 命令查看。
 
 ### 1.2 两条轨迹路径与真值隔离机制
 
-| 维度 | `estimate` 路径（默认） | `reference` 路径（`--reference`） |
-| --- | --- | --- |
-| `run_manifest.yaml` 标记 | `track: estimate`, `truth_access: denied` | `track: reference`, `truth_access: allowed_and_labeled` |
-| 传感器数据源 | 脱敏观测（`raw/lidar/*.npz` 5 数组、`raw/imu.csv` 7 列、`rgb/`、`depth/`） | `inputs.mcap` 预录流 + `ground_truth/trajectory.csv` |
-| 权限与隔离边界 | `ObservationReader` 路径白名单 + 禁止符号链接 + `bwrap --unshare-all`（无数据集挂载） | 显式标注真值访问，校验静态 TF 与初始基准位姿 |
-| 工程用途 | 真实离线 SLAM 感知、融合与建图演示 | 场景几何/后端基线对照（不计作 SLAM 估计精度） |
+为了避免算法或可能引入的ai推理运行时获取到真实数据，系统在物理进程与文件权限上把真实建图场景和回放检查场景彻底分开：
+
+| 场景 | `estimate` 路径 | `reference` 路径|
+|:---------------------------- |:----------------------------------------------------------------------------------------- |:------------------------------------------------------------- |
+| **概述** | 真实运行 SLAM 算法，从零估算位姿并建图  | 直接回放已知参考流，用于验证后端流程或对比结果 |
+| **数据源** | 脱敏原始观测（`raw/lidar/*.npz` 5 数组、`raw/imu.csv` 7 列、`rgb/`、`depth/`）| 预录流 `inputs.mcap` + 真值轨迹 `ground_truth/trajectory.csv` |
+| **隔离手段** | `ObservationReader` 路径白名单 + 禁符号链接 + `bwrap --unshare-all`（沙箱内无数据集挂载） | 显式标注真值访问权限，校验静态外参树与初始基准位姿 |
+| **工程用途** | 衡量真实的感知、去畸变、融合与建图表现 | 检查场景几何与后端基线（不计作 SLAM 估计精度） |
 
 ---
 
@@ -96,7 +132,7 @@ sudo apt install -y \
 > **资源与权限前置条件**：
 > - **磁盘空间**：建议在首次编译和运行前预留至少 **6 GiB** 可用空间（用于编译产物、RTAB-Map 数据库与单次全流程 MCAP/地图输出）。
 > - **Bubblewrap 用户命名空间**：`estimate_worker` 与 `fusion_worker` 通过 `bwrap --unshare-all` 沙箱执行，要求 Linux 内核允许非特权用户命名空间（普通 Ubuntu 22.04 宿主机默认开启；容器环境需赋予相应能力）。
-> - **干净终端**：编译和运行请使用**未 `source` 其他 ROS 工作区**的新终端，避免包路径冲突。
+> - **干净终端**：编译和运行请使用**未 `source` 任意 ROS 工作区**的新终端，避免包路径冲突。
 
 ### 2.2 虚拟环境与分步编译
 
@@ -107,12 +143,12 @@ sudo apt install -y \
 ./start.sh build
 ```
 
-- `./start.sh setup`：基于系统站点包创建 `.venv-offline` 虚拟环境，并安装 `requirements.txt` 指定的 Python 依赖（`numpy>=1.24,<2`、`scipy>=1.10,<1.16`、`PyYAML>=6,<7`、`protobuf>=4.25,<6`、`mcap>=1.1,<2`、`zstandard>=0.20,<1`、`Pillow>=9,<13`）。首次安装需联网，完成后即可完全离线运行。
-- `./start.sh build`：以 `Release` 模式顺序执行两级 `colcon` 编译：
+- `./start.sh setup`：基于系统站点包创建 `.venv-offline` 虚拟环境，并安装 `requirements.txt` 指定的 Python 依赖。首次联网安装后，后续运行全程可离线。
+- `./start.sh build`：以 `Release` 模式执行两级 `colcon` 编译：
   1. 编译根接口包 `indoor_sensing_msgs`（生成 `ProtoEnvelope.msg`、C++ `indoor_proto` 静态库及供 Python 动态解码的 `schema/indoor.desc` 描述符集）。
-  2. 加载 `install/local_setup.bash` 后，顺序编译 `offline/src` 下的 ROS 包（`offline_inputs`、`offline_perception`、`offline_mapping`），安装至 `offline/install/`。
+  2. 加载 `install/local_setup.bash` 后，顺序编译 `offline/src` 下的 ROS 包并安装至 `offline/install/`。
 
-### 2.3 关键环境变量
+### 2.3 环境变量
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -144,7 +180,7 @@ sudo apt install -y \
 | `INDOOR_ROS_DOMAIN_ID=217 ./start.sh demo` | 当默认 DDS 域 `218` 被本机其他 ROS 任务占用时切换其他合法域 |
 | `./start.sh view <run-id> [snapshot]` | 重新打开已完成本地运行的 RViz 快照；`snapshot` 支持 `current`（默认）、`before_loop`、`after_loop` |
 
-### 3.2 运行输出目录与核心产物
+### 3.2 输出目录与核心产物
 
 单次 `./start.sh demo` 会生成三个关联目录（`RUN_ID` 形如 `warehouse-estimate-YYYYMMDDTHHMMSS-PID`）：
 - `offline/runs/<run-id>-source/`：阶段 1 输出（`outputs.mcap`、`trajectory_frontend.csv`、`worker.log`、`point_sources/`、`run_manifest.yaml`）
@@ -203,21 +239,23 @@ offline/runs/<run-id>/
 
 ### 4.1 `ProtoEnvelope` 与 Protobuf 协议族
 
-所有业务主题均统一采用极简 ROS 2 透明信封 `indoor_sensing_msgs/msg/ProtoEnvelope`（[`msg/ProtoEnvelope.msg`](msg/ProtoEnvelope.msg)）承载单条序列化 Protobuf 载荷，不引入自定义长度前缀或 JSON 包装：
+为了让 C++ 核心与 Python 调度层之间跨语言传输更严谨、不依赖松散的 ROS 动态参数，本项目把所有业务数据都序列化成标准的 **Protobuf 二进制字节流**，再装进一个极简的 ROS 2 统一信封 [`indoor_sensing_msgs/msg/ProtoEnvelope`](msg/ProtoEnvelope.msg) 中收发：
 
 ```text
 string proto_type   # 必须与配置主题的完整 Protobuf 消息名一致，如 "lidar.PointCloud"
 uint8[] payload     # 单条序列化后的 Protobuf 二进制字节流
 ```
 
-核心协议文件（[`proto/`](proto/)，基线 `schema_major = 2`）：
-- `common.proto`：`Header`（纳秒时间戳 `stamp_ns`、坐标系 `frame_id`、单主题会话递增 `sequence_id`）、`Pose`、`MapIdentity`（`map_id` + `revision`）、`TransformTree`
-- `visual.proto`：`ImageFrame`、`CameraInfo`、`FrameMetadata`
-- `lidar.proto`：`PointCloud`（含 `layout_id`、`scan_start_ns`、`scan_end_ns`、`deskewed`、`tracking_valid`、`map_identity`）、`FrameMetadata`
-- `motion.proto`：`Odometry`（含未知协方差显式标志，禁止凭空构造协方差）
-- `fusion.proto`：`FrameMetadata`（记录配对时间差 `pair_delta_ms`、着色点数 `colored_points/total_points` 与失败原因）
-- `mapping.proto`：`OccupancyGrid`（`-1` 未知单元绝不静默转为自由空间）、`MappingStatus`
-- `runtime.proto`：`RuntimeConfiguration`（锁定 `calibration_sha256` 与 `time_model_sha256`）
+核心协议定义请阅读 [`proto/`](proto/)文件夹，简要说明如下：
+
+- `common.proto`：公共基础类型——`Header`（纳秒时间戳 `stamp_ns`、坐标系 `frame_id`、单主题递增序号 `sequence_id`）、`Pose`（位姿）、`MapIdentity`（地图唯一 ID 与修订号）、`TransformTree`（静态坐标树）。
+- `visual.proto`：`ImageFrame`（图像帧）、`CameraInfo`（相机内参）、`FrameMetadata`（RGB/Depth 采集时间与有效性元数据）。
+- `lidar.proto`：`PointCloud`（含 `layout_id`、`scan_start_ns`、`scan_end_ns`、`deskewed`、`tracking_valid`、`map_identity`）、`FrameMetadata`。
+- `motion.proto`：`Odometry`（里程计位姿与速度）。
+- `fusion.proto`：`FrameMetadata`（记录相机-雷达配对时间差 `pair_delta_ms`、成功上色点数 `colored_points/total_points` 及失败原因）。
+- `mapping.proto`：`OccupancyGrid`（2D 栅格地图，`-1` 表示未探索未知区域，绝不静默当成空闲区域）、`MappingStatus`（后端建图与定位健康状态）。
+- `runtime.proto`：`RuntimeConfiguration`（锁定本次运行所用的标定与时间模型的哈希指纹）。
+
 
 ### 4.2 标准 ROS 2 主题一览
 
@@ -258,7 +296,7 @@ uint8[] payload     # 单条序列化后的 Protobuf 二进制字节流
 
 ### 5.1 全局契约配置（`config/`）
 
-`config/manifest.yaml`（`schema_version: 0.3.0`）按不相交叶子递归合并策略统一索引 8 份契约 YAML（由 `yaml-cpp`/Python 加载，非原生 ROS 参数文件）：
+项目的所有公共主题、通信 QoS 策略与校验规范都集中在 `config/` 目录，由 [`config/manifest.yaml`](config/manifest.yaml) 统一加载 8 份配置文件：
 `common.yaml`、`transport.yaml`、`visual.yaml`、`lidar.yaml`、`fusion.yaml`、`mapping.yaml`、`recording.yaml`、`calibration.yaml`。
 
 ### 5.2 前端、融合与后端核心参数
@@ -339,9 +377,7 @@ uint8[] payload     # 单条序列化后的 Protobuf 二进制字节流
 | `offline/build/offline_mapping` | `persistence_analytic_controls` | 体素持久性滑窗动态过滤边界、容量异常安全与静态保真控制 |
 | `offline/build/offline_mapping` | `acquisition_temporal_controls` | 后端私密 RGB-D 采集时间关联与时间单调性控制 |
 
-### 端到端无界面回归验证结果（最新锁定基线）
-
-在完成双向 Fast DDS 端点发现、阶段间 SHA-256 伴随产物校验、`PersistenceFilter` 强异常安全容量预检及预分配边界检查优化后，全套三组无界面回归验证全部通过（`READY_FOR_TEST` 且 `view_run.py --display-previews --check-only` 返回 `DEMO_READY`）：
+### 回归验证结果
 
 | 测试场景与路径 | 有效 / 融合 / 提交帧数 | 3D 地图点数 | 2D 占据栅格（0.05 m） | SE(3) 对齐 APE RMSE |
 | --- | ---: | ---: | --- | ---: |
@@ -349,7 +385,7 @@ uint8[] payload     # 单条序列化后的 Protobuf 二进制字节流
 | `synthetic_6dof_async_v1` (`estimate`) | 100 / 100 / 100 | 106,301 | 203 × 143 | **3.656 mm** |
 | `synthetic_6dof_async_v1` (`reference`) | 100 / 100 / 100 | 122,710 | 203 × 143 | **3.113 mm** |
 
-> CTest 验证核心算法单元与编解码正确性；完整的端到端 ROS 2 / RTAB-Map 建图与地图导出路径请通过 `./start.sh demo --dataset <ID> --headless` 验证。所有构建、日志、运行输出、本地过程文档与大型合成数据均已被 `.gitignore` 排除。
+> CTest 验证核心算法单元与编解码正确性；完整的端到端 ROS 2 / RTAB-Map 建图与地图导出路径请自行通过 `./start.sh demo --dataset <ID> --headless` 验证。所有构建、日志、运行输出、本地过程文档与大型合成数据均已被 `.gitignore` 排除。
 
 ---
 

@@ -14,10 +14,13 @@ struct PersistenceResult {
     size_t input = 0, active_voxels = 0, history_scans = 0;
     bool warmup = false;
 };
-// Pure observed-geometry filter. Callers supply points in their own odometry
-// gauge, never an oracle frame. Outputs refer to unchanged input point bytes.
+/// @brief Sliding-window voxel persistence filter for suppressing transient dynamic points.
+/// @details Pure observed-geometry filter in the caller's odometry gauge (never an oracle frame).
+/// Passes through the first (minimum - 1) scans during warmup, then retains points whose voxel
+/// has been observed at least @p minimum times within the last @p window scans.
 class PersistenceFilter {
 public:
+    /// @brief Constructs a bounded persistence filter and validates parameter ranges.
     PersistenceFilter(double voxel = .10, size_t window = 5, size_t minimum = 3,
                       size_t capacity = 500000)
         : voxel_(voxel), window_(window), minimum_(minimum),
@@ -26,6 +29,7 @@ public:
             window_ < minimum_ || !capacity_)
             throw std::invalid_argument("invalid persistence parameters");
     }
+    /// @brief Processes one scan of odometry-frame XYZ points with strong exception safety on capacity overflow.
     PersistenceResult
     process(int64_t stamp, const std::vector<std::array<double, 3>>& points) {
         if (stamp < 0 || (frames_ && stamp <= last_stamp_))

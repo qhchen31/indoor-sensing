@@ -1,10 +1,12 @@
 #include "mapping/persistence.hpp"
 #include <iostream>
 #include <limits>
+/// @brief Throws std::runtime_error if a persistence control invariant fails.
 void check(bool v) {
     if (!v)
         throw std::runtime_error("control failed");
 }
+/// @brief Verifies that invoking @p action throws std::exception.
 template <class F> void rejects(F action) {
     bool failed = false;
     try {
@@ -14,6 +16,8 @@ template <class F> void rejects(F action) {
     }
     check(failed);
 }
+/// @brief Analytic control suite for PersistenceFilter (warmup, sliding-window
+/// expiry, negative voxel flooring, capacity rejection/retry, and NaN guards).
 int main() {
     using Points = std::vector<std::array<double, 3>>;
     indoor_sensing::PersistenceFilter f;

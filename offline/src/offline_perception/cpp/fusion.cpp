@@ -6,6 +6,7 @@
 
 namespace indoor_sensing {
 namespace {
+/// @brief Validates that @p t is a finite, proper rigid SE(3) transform (det(R) = +1).
 void valid_transform(const Eigen::Isometry3d& t) {
     if (!t.matrix().allFinite() ||
         !(t.linear().transpose() * t.linear())
@@ -14,6 +15,7 @@ void valid_transform(const Eigen::Isometry3d& t) {
         !t.matrix().row(3).isApprox(Eigen::RowVector4d(0, 0, 0, 1), 1e-9))
         throw std::runtime_error("invalid SE3; no identity fallback");
 }
+/// @brief Projects a 3D optical-frame point into pixel coordinates (@p u, @p v) and linear @p pixel index.
 bool project(const Eigen::Vector3d& point, const CameraFrame& c, double& u,
              double& v, size_t& pixel) {
     if (!point.allFinite() || point.z() <= 0)
@@ -31,6 +33,7 @@ bool project(const Eigen::Vector3d& point, const CameraFrame& c, double& u,
 }
 } // namespace
 
+/// @brief Validates strictly increasing timestamps and rigid SE(3) poses for trajectory interpolation.
 Trajectory::Trajectory(std::vector<TimedPose> poses)
     : poses_(std::move(poses)) {
     if (poses_.empty())
@@ -45,6 +48,7 @@ Trajectory::Trajectory(std::vector<TimedPose> poses)
     }
 }
 
+/// @brief Interpolates odom_from_base at @p stamp (ns) via linear translation and quaternion SLERP.
 Eigen::Isometry3d Trajectory::at(int64_t stamp) const {
     auto next =
         std::lower_bound(poses_.begin(), poses_.end(), stamp,
@@ -69,6 +73,7 @@ Eigen::Isometry3d Trajectory::at(int64_t stamp) const {
     return value;
 }
 
+/// @brief Projects a scan-end LiDAR cloud into RGB and depth exposure frames with z-buffer and depth occlusion checks.
 FusionResult fuse(const std::vector<FusedPoint>& input, int64_t scan_end,
                   const CameraFrame* camera, const Trajectory& trajectory,
                   const Eigen::Isometry3d& base_from_lidar,

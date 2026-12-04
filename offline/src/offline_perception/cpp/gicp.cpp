@@ -6,13 +6,25 @@
 #include <pcl/point_types.h>
 #include <pcl/registration/gicp.h>
 
-// Plain C ABI is private to the worker. Coordinates are metres; matrices
-// row-major.
+/// @brief Aligns a source XYZ point cloud to a target cloud using PCL GICP.
+/// @details Plain C ABI private to the perception worker. All coordinates are
+/// in metres and 4x4 transformation matrices are stored in row-major order.
+/// @param source Row-major float XYZ array of length 3 * source_count.
+/// @param source_count Number of points in the source cloud (minimum 20).
+/// @param target Row-major float XYZ array of length 3 * target_count.
+/// @param target_count Number of points in the target cloud (minimum 20).
+/// @param initial Initial 4x4 rigid transform guess (row-major double[16]).
+/// @param max_distance Maximum correspondence distance in metres (> 0).
+/// @param max_iterations Maximum GICP solver iterations (>= 1).
+/// @param transform Output 4x4 aligned transform (row-major double[16]).
+/// @param fitness Output mean squared correspondence fitness score (m^2).
+/// @return 1 if converged, 0 if not converged, -1 on invalid input, -2 on
+/// non-finite output, -3 on unexpected exception.
 extern "C" int indoor_gicp_align(const float* source, int source_count,
-                                   const float* target, int target_count,
-                                   const double* initial, double max_distance,
-                                   int max_iterations, double* transform,
-                                   double* fitness) noexcept {
+                                 const float* target, int target_count,
+                                 const double* initial, double max_distance,
+                                 int max_iterations, double* transform,
+                                 double* fitness) noexcept {
     try {
         if (source_count < 20 || target_count < 20 || max_distance <= 0 ||
             max_iterations < 1)

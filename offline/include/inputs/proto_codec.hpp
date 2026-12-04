@@ -12,8 +12,9 @@ using Envelope = indoor_sensing_msgs::msg::ProtoEnvelope;
 // Example cap, not a hardware guarantee. Topic-specific cap comes from YAML.
 constexpr std::size_t kDefaultMaxBytes = 64u * 1024u * 1024u;
 
-// Validate is mandatory: parsing success alone does not prove valid geometry,
-// schema_major, config_version, dimensions, timestamps or tracking status.
+/// @brief Validates and serializes a Protobuf message into a ROS 2 ProtoEnvelope.
+/// @details Validate is mandatory: parsing success alone does not prove valid
+/// geometry, schema_major, config_version, dimensions, timestamps, or tracking.
 template<class Proto, class Validate>
 Envelope Encode(const Proto& message, Validate validate,
                 std::size_t max_bytes = kDefaultMaxBytes) {
@@ -32,6 +33,8 @@ Envelope Encode(const Proto& message, Validate validate,
   return envelope;
 }
 
+/// @brief Deserializes and validates a Protobuf message from a ProtoEnvelope,
+/// verifying exact type-name match and payload size bounds.
 template<class Proto, class Validate>
 Proto Decode(const Envelope& envelope, const std::string& configured_type,
              Validate validate, std::size_t max_bytes = kDefaultMaxBytes) {
